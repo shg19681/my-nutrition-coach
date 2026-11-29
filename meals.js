@@ -135,6 +135,71 @@ function azmCookState(){
  return azmCookPanel;
 }
 const azmCookCopy=(ar,en)=>appLanguage==='en'?en:ar;
+let azmCookPollBusy=false;
+setInterval(async()=>{
+ if(!azmCookOpen||page!=='food'||!accountId||document.hidden||azmCookPollBusy)return;
+ const panel=azmCookState();
+ if(panel.loading||panel.loadingWeek)return;
+ azmCookPollBusy=true;
+ try{
+  const result=await supabaseClient.rpc('azm_cook_inbox');
+  if(result.error||panel.account!==accountId||!azmCookOpen||page!=='food'||panel.loading||panel.loadingWeek)return;
+  const next=result.data||[];
+  if(JSON.stringify(next)===JSON.stringify(panel.subscribers))return;
+  const previous=panel.subscribers.find(s=>s.subscriber_id===panel.selected);
+  panel.subscribers=next;panel.error='';
+  const selected=next.find(s=>s.subscriber_id===panel.selected);
+  if(!selected){panel.selected=null;panel.weeks=[];}
+  if(selected&&selected.last_sent!==previous?.last_sent)await azmCookChoose(selected.subscriber_id);
+  else render();
+ }finally{azmCookPollBusy=false;}
+},15000);
+function azmCookSendCard(week){
+ if(!accountId)return '';
+ return azmCookCard(azmCookCopy('إرسال للطباخ','Send to cook'),`<form class="formGrid" data-cook-send data-week="${safe(week)}" onsubmit="azmCookSend(event)">
+ <label class="field">${azmCookCopy('اسمك اللي يطلع للطباخ','Your name as shown to the cook')}<input name="subscriberName" autocomplete="name" maxlength="80" required></label>
+ <label class="field" data-cook-recipient>${azmCookCopy('رمز حساب الطباخ','Cook account code')}<input name="cookCode" dir="ltr" maxlength="36" required></label>
+ <p class="hint">${azmCookCopy('بإرسالك، الطباخ يشوف اسمك وإيميل حسابك والجدول المعتمد لهالأسبوع.','Sending shares your name, account email and this approved weekly plan with the cook.')}</p>
+ <button type="submit" class="button">${azmCookCopy('أرسل الجدول','Send weekly plan')}</button><p role="status" class="hint"></p></form>`);
+}
+document.addEventListener('toggle',async event=>{
+ const form=event.target.open&&event.target.querySelector?.('form[data-week][data-cook-send]');
+ if(!form||form.dataset.loaded)return;
+ const owner=accountId;
+ const {data,error}=await supabaseClient.from('azm_cook_access').select('cook_id,subscriber_label').order('cook_id');
+ if(error||!form.isConnected||owner!==accountId||!data?.length||form.elements.cookCode.value)return;
+ form.dataset.loaded='true';
+ const recipient=form.querySelector('[data-cook-recipient]');
+ recipient.innerHTML=azmCookCopy('حساب الطباخ','Cook account')+'<select name="cookCode" required>'+
+ (data.length>1?'<option value="">'+azmCookCopy('اختر حساب الطباخ','Choose a cook')+'</option>':'')+
+ data.map(link=>`<option value="${safe(link.cook_id)}">${safe(link.cook_id.slice(0,8))}</option>`).join('')+'</select>';
+ if(data.length===1&&!form.elements.subscriberName.value)form.elements.subscriberName.value=data[0].subscriber_label;
+},true);
+async function azmCookSend(event){
+ event.preventDefault();
+ const form=event.currentTarget,status=form.querySelector('[role=status]'),button=form.querySelector('button[type=submit]');
+ const week=form.dataset.week,owner=accountId;
+ const name=form.elements.subscriberName.value.trim(),cook=form.elements.cookCode.value.trim().toLowerCase();
+ if(!name||cook===owner||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(cook)){
+  status.textContent=azmCookCopy('راجع الاسم ورمز حساب الطباخ.','Check the name and cook account code.');return;
+ }
+ button.disabled=true;status.textContent=azmCookCopy('جاري الإرسال…','Sending…');
+ try{
+  await saveCloudSettings();
+  if(owner!==accountId)return;
+  const {error}=await supabaseClient.rpc('azm_cook_send',{p_week:week,p_cook:cook,p_name:name});
+  if(error)throw error;
+  status.textContent=azmCookCopy('تم إرسال جدولك للطباخ.','Your weekly plan was sent to the cook.');
+  if(!form.isConnected&&owner===accountId){
+   const replacement=document.querySelector('form[data-cook-send][data-week="'+week+'"]');
+   if(replacement){replacement.elements.subscriberName.value=name;replacement.elements.cookCode.value=cook;replacement.closest('details').open=true;replacement.querySelector('[role=status]').textContent=status.textContent;}
+  }
+ }catch{
+  const message=azmCookCopy('تعذّر الإرسال. تأكد من حفظ الاعتماد ورمز الطباخ وجرّب مرة ثانية.','Could not send. Check that approval is saved and the cook code is correct, then retry.');
+  status.textContent=message;
+  if(!form.isConnected&&owner===accountId){const replacement=document.querySelector('form[data-cook-send][data-week="'+week+'"]');if(replacement){replacement.elements.subscriberName.value=name;replacement.elements.cookCode.value=cook;replacement.closest('details').open=true;replacement.querySelector('[role=status]').textContent=message;}}
+ }finally{button.disabled=false;}
+}
 function azmCookEntry(){
  return `<button type="button" class="button secondary" onclick="azmOpenCookPortal()">${azmCookCopy('لوحة الطباخ','Kitchen dashboard')}</button>`;
 }
@@ -147,7 +212,7 @@ function azmCloseCookPortal(){azmCookOpen=false;render();}
 async function azmCookReload(){
  const panel=azmCookState();panel.loading=true;panel.error='';render();
  const [subs,links]=await Promise.all([
-  supabaseClient.rpc('azm_cook_subscribers'),
+  supabaseClient.rpc('azm_cook_inbox'),
   supabaseClient.from('azm_cook_access').select('cook_id,subscriber_label').order('subscriber_label')
  ]);
  if(panel.account!==accountId)return;
@@ -269,20 +334,20 @@ function azmCookPortal(){
  <h2>${name}</h2><div class="flex"><button type="button" class="button secondary" onclick="azmCloseCookPortal()">${azmCookCopy('رجوع للغذاء','Back to food')}</button><button type="button" class="button secondary" onclick="azmCookReload()">${azmCookCopy('تحديث الجداول','Refresh plans')}</button></div>
  ${panel.loading?`<p role="status">${azmCookCopy('جاري تحميل المشتركين…','Loading subscribers…')}</p>`:panel.error?`<p role="status">${azmCookCopy('تعذّر تحميل لوحة الطباخ. جرّب التحديث.','Could not load the kitchen dashboard. Try refreshing.')}</p>`:`
  <h3>${azmCookCopy('المشتركين','Subscribers')}</h3>
- ${panel.subscribers.length?`<div class="flex">${panel.subscribers.map(s=>`<button type="button" class="button ${s.subscriber_id===panel.selected?'':'secondary'}" aria-pressed="${s.subscriber_id===panel.selected}" data-subscriber="${safe(s.subscriber_id)}" onclick="azmCookChoose(this.dataset.subscriber)">${safe(s.subscriber_label)}</button>`).join('')}</div>`:`<p>${azmCookCopy('المشتركين اللي يربطون حسابك تظهر أزرارهم هني.','Subscribers who link your account will appear here.')}</p>`}
- ${selected?`<h3>${safe(selected.subscriber_label)}</h3>${panel.loadingWeek?`<p role="status">${azmCookCopy('جاري تحميل الجدول…','Loading the weekly plan…')}</p>`:panel.weekError?`<p>${azmCookCopy('تعذّر تحميل الجدول.','Could not load the weekly plan.')}</p>`:panel.weeks.length?`
+ ${panel.subscribers.length?`<div class="flex">${panel.subscribers.map(s=>`<button type="button" class="button ${s.subscriber_id===panel.selected?'':'secondary'}" aria-pressed="${s.subscriber_id===panel.selected}" data-subscriber="${safe(s.subscriber_id)}" onclick="azmCookChoose(this.dataset.subscriber)">${safe(s.subscriber_label)}</button>`).join('')}</div>`:`<p>${azmCookCopy('يظهر هني كل مشترك أرسل لك جدولاً معتمداً.','Subscribers who send you an approved plan will appear here.')}</p>`}
+ ${selected?`<h3>${safe(selected.subscriber_label)}</h3><p><bdi>${safe(selected.subscriber_email)}</bdi></p>${panel.loadingWeek?`<p role="status">${azmCookCopy('جاري تحميل الجدول…','Loading the weekly plan…')}</p>`:panel.weekError?`<p>${azmCookCopy('تعذّر تحميل الجدول.','Could not load the weekly plan.')}</p>`:panel.weeks.length?`
  <label class="field">${azmCookCopy('الأسبوع المعتمد','Approved week')}<select onchange="azmCookState().weekKey=this.value;render()">${panel.weeks.map(w=>`<option value="${safe(w.week_key)}"${w.week_key===panel.weekKey?' selected':''}>${safe(w.week_key)} – ${safe(addDate(w.week_key,6))}</option>`).join('')}</select></label>
  ${azmCookWeek(row)}`:`<p>${azmCookCopy('ما فيه جدول معتمد لهالمشترك.','This subscriber has no approved weekly plan.')}</p>`}`:''}
  `}</div>
  ${azmCookCard(azmCookCopy('رمز حسابي للطباخ','My cook account code'),`<p>${azmCookCopy('إذا أنت الطباخ، عط المشترك هالرمز عشان يربط جدوله بحسابك.','If you’re the cook, give the subscriber this code so they can link their plans to your account.')}</p><input readonly value="${safe(accountId)}" aria-label="Cook account code"><div><button type="button" class="button secondary" onclick="azmCopyCookCode(this)">${azmCookCopy('نسخ الرمز','Copy code')}</button><span role="status"></span></div>`)}
- ${azmCookCard(azmCookCopy('ربط طباخ بجدولي','Link a cook to my plans'),`<p>${azmCookCopy('الطباخ يشوف أسابيعك المعتمدة للطبخ. تقدر تلغي الربط من هني.','The cook can view your approved weekly meal plans. You can remove access here.')}</p>
+ ${azmCookCard(azmCookCopy('ربط طباخ بجدولي','Link a cook to my plans'),`<p>${azmCookCopy('الطباخ يشوف الأسابيع اللي ترسلها له بعد الاعتماد. تقدر تلغي الربط من هني.','The cook can view approved weekly meal plans you send. You can remove access here.')}</p>
  <form class="formGrid" onsubmit="azmCookLink(event)"><label class="field">${azmCookCopy('رمز حساب الطباخ','Cook account code')}<input name="cookCode" dir="ltr" maxlength="36" required></label><label class="field">${azmCookCopy('اسمك اللي يطلع للطباخ','Your name as shown to the cook')}<input name="subscriberLabel" maxlength="80" required></label><button type="submit" class="button">${azmCookCopy('اربط الطباخ','Link cook')}</button><p role="status" class="hint"></p></form>
  ${panel.links.map(link=>`<div class="flex"><span>${safe(link.subscriber_label)} · <bdi>${safe(link.cook_id.slice(0,8))}</bdi></span><button type="button" class="button ghost" data-cook-id="${safe(link.cook_id)}" onclick="azmCookUnlink(this)">${azmCookCopy('إلغاء الربط','Remove access')}</button></div>`).join('')}`)}
  </section>`;
 }
 
 function foodPageContent(){const keys=Object.keys(state.mealWeeks||{}).sort();if(!keys.length)return azmInstallGuide(true)+azmGeneratorCard()+'<div class="card"><button class="button secondary" onclick="createFirstMealWeek()">إنشاء مسودة يدوية</button></div>';if(!getMealWeek(selectedWeek)){selectedWeek=keys.at(-1);selectedMealDate=selectedWeek;}const w=getMealWeek(selectedWeek),index=Math.round((new Date(selectedMealDate+'T12:00:00Z')-new Date(selectedWeek+'T12:00:00Z'))/86400000);const next=addDate(weekStart(dateNow()),7);
-return `${azmGeneratorCard()}${azmInstallGuide()}<details class="card" open><summary>جدول الأكل الأسبوعي</summary><p class="subtle">الأسبوع من الأحد إلى السبت.</p><div class="field"><label for="mealWeek">الأسبوع</label><select id="mealWeek" onchange="chooseMealWeek(this.value)">${keys.map(k=>`<option value="${k}" ${k===selectedWeek?'selected':''}>${k} إلى ${addDate(k,6)} · ${getMealWeek(k).status==='approved'?'معتمد':'مسودة'}</option>`).join('')}</select></div><p class="tag">${w.status==='approved'?'معتمد':'مسودة للمراجعة؛ لا تُرسل للطباخ بعد'}</p><div class="daytabs">${weekNames.map((name,i)=>`<button class="${index===i?'active':''}" onclick="selectedMealDate='${addDate(selectedWeek,i)}';render()">${name}<br>${addDate(selectedWeek,i)}${azmIsOpen(w,i)?' ★':''}</button>`).join('')}</div><h3 style="margin-top:20px">${dateLabel(selectedMealDate)}</h3>${datedMealRows(selectedWeek,index,true,true)}${Array.isArray(w.openDays)?`<p class="hint">الأيام المفتوحة: ${safe(azmOpenDays(w).map(i=>weekNames[i]).join('، ')||'ما فيه')}</p>${azmDayFuelNote(w,index)}`:`<div class="field"><label for="weekOpen">اليوم المفتوح</label><select id="weekOpen" onchange="changeWeekOpen(Number(this.value))">${weekNames.map((n,i)=>`<option value="${i}" ${azmIsOpen(w,i)?'selected':''}>${n}</option>`).join('')}</select></div>`}${azmDailyCooking(w,index,selectedWeek)}<details style="margin-top:15px"><summary>دليل الطبخ والتتبيلات والمرافقات</summary><p style="white-space:pre-wrap">${safe(kitchenGuide)}</p></details><p class="notice">اتبع حالة الوزن المكتوبة بجانب المكوّن. الأرز والبطاطا بعد الطبخ، واللحوم والدجاج دون عظم. البيض والتمر بالعدد كما اعتمدتهما؛ أوزانهما التقريبية في ملف الطباخ. أوقات الطبخ تقديرية وليست ضماناً للسلامة.</p><div class="flex" style="margin-top:16px">${w.status!=='approved'?'<button class="button" onclick="approveMealWeek()">اعتماد هذا الأسبوع</button>':''}<button type="button" class="button ghost" onclick="deleteSelectedMealWeek()">${w.status==='approved'?'مسح جدول الغذاء':'مسح المسودة'}</button></div></details><details class="card"><summary>رسالة الطباخ</summary>${w.status==='approved'?`<p style="white-space:pre-wrap">${safe(datedChefMessage())}</p><button type="button" class="button" onclick="printChefGuide()">طباعة / حفظ PDF للطباخ</button><a class="button secondary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(datedChefMessage())}">فتح واتساب برسالة جاهزة</a>`:'<p>راجع المسودة واعتمدها لتجهيز رسالة الطباخ.</p>'}<p class="hint">الإرسال من واتساب بيدك، ولا يحدث تلقائياً.</p></details>`;}
+return `${azmGeneratorCard()}${azmInstallGuide()}<details class="card" open><summary>جدول الأكل الأسبوعي</summary><p class="subtle">الأسبوع من الأحد إلى السبت.</p><div class="field"><label for="mealWeek">الأسبوع</label><select id="mealWeek" onchange="chooseMealWeek(this.value)">${keys.map(k=>`<option value="${k}" ${k===selectedWeek?'selected':''}>${k} إلى ${addDate(k,6)} · ${getMealWeek(k).status==='approved'?'معتمد':'مسودة'}</option>`).join('')}</select></div><p class="tag">${w.status==='approved'?'معتمد':'مسودة للمراجعة؛ لا تُرسل للطباخ بعد'}</p>${w.status==='approved'?azmCookSendCard(selectedWeek):''}<div class="daytabs">${weekNames.map((name,i)=>`<button class="${index===i?'active':''}" onclick="selectedMealDate='${addDate(selectedWeek,i)}';render()">${name}<br>${addDate(selectedWeek,i)}${azmIsOpen(w,i)?' ★':''}</button>`).join('')}</div><h3 style="margin-top:20px">${dateLabel(selectedMealDate)}</h3>${datedMealRows(selectedWeek,index,true,true)}${Array.isArray(w.openDays)?`<p class="hint">الأيام المفتوحة: ${safe(azmOpenDays(w).map(i=>weekNames[i]).join('، ')||'ما فيه')}</p>${azmDayFuelNote(w,index)}`:`<div class="field"><label for="weekOpen">اليوم المفتوح</label><select id="weekOpen" onchange="changeWeekOpen(Number(this.value))">${weekNames.map((n,i)=>`<option value="${i}" ${azmIsOpen(w,i)?'selected':''}>${n}</option>`).join('')}</select></div>`}${azmDailyCooking(w,index,selectedWeek)}<details style="margin-top:15px"><summary>دليل الطبخ والتتبيلات والمرافقات</summary><p style="white-space:pre-wrap">${safe(kitchenGuide)}</p></details><p class="notice">اتبع حالة الوزن المكتوبة بجانب المكوّن. الأرز والبطاطا بعد الطبخ، واللحوم والدجاج دون عظم. البيض والتمر بالعدد كما اعتمدتهما؛ أوزانهما التقريبية في ملف الطباخ. أوقات الطبخ تقديرية وليست ضماناً للسلامة.</p><div class="flex" style="margin-top:16px">${w.status!=='approved'?'<button class="button" onclick="approveMealWeek()">اعتماد هذا الأسبوع</button>':''}<button type="button" class="button ghost" onclick="deleteSelectedMealWeek()">${w.status==='approved'?'مسح جدول الغذاء':'مسح المسودة'}</button></div></details><details class="card"><summary>رسالة الطباخ</summary>${w.status==='approved'?`<p style="white-space:pre-wrap">${safe(datedChefMessage())}</p><button type="button" class="button" onclick="printChefGuide()">طباعة / حفظ PDF للطباخ</button><a class="button secondary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(datedChefMessage())}">فتح واتساب برسالة جاهزة</a>`:'<p>راجع المسودة واعتمدها لتجهيز رسالة الطباخ.</p>'}<p class="hint">الإرسال من واتساب بيدك، ولا يحدث تلقائياً.</p></details>`;}
 function azmMealText(record,key){
  const value=String(record[key]??''),version=record.english?.[key];
  return appLanguage==='en'&&version?.source===value?version.text:tr(value);
