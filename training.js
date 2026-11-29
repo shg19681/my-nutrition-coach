@@ -737,22 +737,61 @@ function cardioEditor(s){const rows=cardioActivitiesFor(s),total=rows.reduce((n,
 function addCardioActivity(){document.querySelector('#cardioActivities .cardio-activities-content')?.insertAdjacentHTML('beforeend',cardioActivityRow());}
 function removeCardioActivity(button){const list=document.querySelector('#cardioActivities .cardio-activities-content');button.closest('.cardio-entry-fields')?.remove();if(list&&!list.querySelector('.cardio-entry-fields'))list.insertAdjacentHTML('afterbegin',cardioActivityRow());}
 function trainingSummary(s){
- const volume=s.exercises.reduce((n,x)=>n+x.weight*x.reps*x.sets,0);
- const sets=s.exercises.reduce((n,x)=>n+x.sets,0);
+ const exercises=azmSessionExercises(s);
+ const volume=exercises.reduce((n,x)=>n+x.weight*x.reps*x.sets,0);
+ const sets=exercises.reduce((n,x)=>n+x.sets,0);
  const weight=Number(s.bodyWeight);
  const energy=weight>0 && s.minutes>0 ? [3.5,6].map(m=>Math.round(m*3.5*weight/200*s.minutes)) : null;
  return {volume,sets,energy};
 }
-function trainingPage(){
- const date=trainingDate||dateNow(),s=sessionFor(date),a=trainingSummary(s);
- if(s.completed&&trainingExpandedDate!==date)return `${s.gymPlan?'':azmGymPlanner()}${completedSessionBar(s,date)}${trainingHistory(date)}`;
- return `${azmGymPlanner()}<div class="card"><h3>تمرين اليوم</h3><div class="field"><label for="trainingDate">التاريخ</label><input id="trainingDate" type="date" value="${safe(date)}" onchange="trainingDate=this.value;render()"></div><div class="flex" style="margin:16px 0"><button class="button ${s.status==='trained'?'':'secondary'}" onclick="setTrainingStatus('trained')">تمرنت</button><button class="button ${s.status==='rest'?'':'secondary'}" onclick="setTrainingStatus('rest')">راحة</button><span class="hint">${s.status==='unlogged'?'لم تسجّل حالة هذا اليوم':s.status==='rest'?'يوم راحة':'يوم تمرين'}</span></div>${s.status==='trained'?`
- <form class="formGrid" onsubmit="saveTrainingDetails(event)"><fieldset class="full musclePicker"><legend>اختر كل الأقسام التي تمرنتها</legend>${muscleGroups.map(g=>`<label class="checkline"><input type="checkbox" name="group" value="${g}" ${s.groups.includes(g)?'checked':''}>${g}</label>`).join('')}</fieldset><div class="field"><label for="resistanceMinutes">مدة المقاومة بالدقائق، تشمل الراحة بين الجولات</label><input id="resistanceMinutes" name="minutes" type="number" min="0" max="300" value="${s.minutes||0}" required></div><fieldset class="full musclePicker"><legend>${tr('الكارديو')}</legend>${cardioEditor(s)}${cardioPhotoPicker(date,s)}<p class="hint full">${tr('تقدر تسجّل كارديو فقط وتخلي مدة المقاومة صفر. مدة الكارديو منفصلة عن المقاومة.')}</p></fieldset><label class="checkline full"><input type="checkbox" name="pain" ${s.pain?'checked':''}>يوجد ألم أثناء التمرين، خصوصاً الكتف</label><button id="trainingDetailsSave" class="button full" ${cardioPhotoJobs.has(date)?'disabled':''}>حفظ تفاصيل الجلسة</button></form>
- <div class="sectionHead"><h2>أضف تمريناً أو مجموعة جولات</h2></div><form id="exerciseForm" class="formGrid" onsubmit="addExercise(event)"><div class="field full"><label for="exerciseGroup">القسم الأساسي للتمرين</label><select name="group" id="exerciseGroup" onchange="refreshExerciseChoices(this.form)">${muscleGroups.map(g=>`<option>${safe(g)}</option>`).join('')}</select></div><div class="field"><label for="exerciseName">اسم التمرين</label><select id="exerciseNameOptions" aria-label="اختيارات اسم التمرين" onchange="if(this.value){this.form.elements.name.value=this.value;this.form.elements.device.value='';refreshExerciseChoices(this.form,true)}"><option value="">اختر من القائمة</option>${exerciseChoiceOptions(muscleGroups[0],0)}</select><input id="exerciseName" name="name" maxlength="100" required placeholder="أو اكتب اسم التمرين"></div><div class="field"><label for="exerciseDevice">اسم الجهاز أو المعدّة (اختياري)</label><select id="exerciseDeviceOptions" aria-label="اختيارات الجهاز" onchange="if(this.value)this.form.elements.device.value=this.value"><option value="">اختر من القائمة</option>${exerciseChoiceOptions(muscleGroups[0],1)}</select><input id="exerciseDevice" name="device" maxlength="100" placeholder="أو اكتب اسم الجهاز"></div><div class="field"><label for="exerciseWeight">الوزن الكلي المستخدم (كجم)، صفر لوزن الجسم</label><input id="exerciseWeight" name="weight" type="number" min="0" max="1000" step="0.5" required></div><div class="field"><label for="exerciseSets">الجولات بنفس الوزن والتكرارات</label><input id="exerciseSets" name="sets" type="number" min="1" max="30" value="3" required></div><div class="field"><label for="exerciseReps">التكرارات لكل جولة</label><input id="exerciseReps" name="reps" type="number" min="1" max="200" value="10" required></div><div class="field full"><label for="exercisePhoto">صورة الجهاز (اختيارية)</label><input id="exercisePhoto" type="file" accept="image/jpeg,image/png,image/webp" onchange="prepareTrainingPhoto(this)"><div id="photoStatus" class="hint"></div><img id="photoPreview" class="exercisePhoto" alt="معاينة صورة الجهاز" hidden></div><p class="hint full">إذا تغيّر الوزن أو التكرارات بين الجولات، أضف مجموعة جديدة بنفس اسم التمرين. الصورة تُحفظ مع السجل؛ ارجع لمحادثتك مع ChatGPT واطلب مراجعة التطبيق والصور بعد الحفظ.</p><button id="exerciseSave" class="button full">إضافة التمرين</button></form>
- </div>${restTimerCard()}${trainingRoutinePanel(s,date)}<div class="card" style="margin-top:16px"><div class="rowbetween"><h3>ملخص الجلسة</h3><div class="flex">${s.completed?`<button class="button ghost" onclick="collapseCompletedTraining()">إخفاء التفاصيل</button>`:''}<button class="button ${s.completed?'secondary':'primary'}" onclick="finishTraining('${date}')">${s.completed?'حفظ وإنهاء':'إنهاء التمرين وحفظه'}</button></div></div><p class="hint">${s.completed?'انتهى التمرين وحُفظ. تقدر ترجع تعدّل الجلسة متى ما احتجت.':'بعد آخر جولة، اضغط إنهاء التمرين لحفظ الجلسة ووضع علامة أنها انتهت.'}</p><button class="button secondary" onclick="copyCoachSummary(true)">نسخ الجلسة لـChatGPT</button><p class="hint">انسخ الجلسة والصقها في محادثتك، أو اطلب من المساعد فتح التطبيق ومراجعتها. أرفق الصور في المحادثة عند الحاجة.</p><div id="copyStatus" class="subtle" style="white-space:pre-wrap"></div><p>${safe(cardioDescription(s))}</p>${cardioPhotoImage(s.cardioPhoto)}<p>${fmt(s.exercises.length)} مجموعات تمارين مسجلة • ${fmt(a.sets)} جولة • حجم الأوزان ${fmt(a.volume)} كجم</p>${s.bodyWeight?`<p class="hint">الوزن المستخدم للتقدير: ${fmt(s.bodyWeight)} كجم، آخر وزن مسجل حتى هذا التاريخ.</p>`:''}<p>${a.energy?`طاقة المقاومة التقديرية: ${fmt(a.energy[0])} - ${fmt(a.energy[1])} سعرة إجمالية تشمل طاقة الراحة.`:'سجّل مدة المقاومة ووزناً بتاريخ الجلسة أو قبلها لإظهار تقدير الطاقة.'}</p><p class="hint">هذا نطاق تقريبي واسع حسب شدة الجلسة، وليس قياساً فعلياً ولا توصية بزيادة الأكل. لا يشمل الكارديو. حجم الأوزان لا يساوي سعرات، ولا يحسب وزن الجسم في تمارين وزن الجسم. <a href="https://pacompendium.com/conditioning-exercise/" target="_blank" rel="noopener">مرجع تقدير النشاط</a></p>${s.pain?'<p class="notice">سجّلت ألماً. أوقف الحركة المؤلمة ولا تزد الحمل عليها. راجع مختصاً لتقييم ألم الكتف قبل اقتراح تمارين له.</p>':''}${s.exercises.map((x,i)=>exerciseCard(x,i,date)).join('')||'<div class="empty">أضف أول تمرين للجلسة</div>'}</div>`:'</div>'}
- ${trainingHistory()}`;
+const azmWorkoutStyles=`<style>
+.azm-workout-page{display:grid;gap:12px;min-width:0}
+.azm-workout-page details>summary{display:flex;align-items:center;gap:.65rem;min-height:44px;padding:.65rem .85rem;list-style:none;cursor:pointer;border:1px solid #bad4c4;border-radius:14px;background:#eef7f0;color:#173e31;font-weight:650;line-height:1.35}
+.azm-workout-page details>summary::-webkit-details-marker{display:none}
+.azm-workout-page details>summary::marker{content:""}
+.azm-workout-page details>summary::after{content:"+";flex:0 0 1.55rem;margin-inline-start:auto;text-align:center;border-radius:999px;background:#dceee1;color:#174635;font-size:1.1rem;line-height:1.55rem}
+.azm-workout-page details[open]>summary::after{content:"−"}
+.azm-workout-page details[open]>summary{margin-block-end:.75rem}
+.azm-workout-page details>summary:hover{background:#e1f0e6}
+.azm-workout-page details>summary:focus-visible{outline:3px solid #548d70;outline-offset:3px}
+.azm-workout-page .azm-workout-action>summary{background:#237150;color:#fff;border-color:#237150}
+.azm-workout-page .azm-workout-action>summary:hover{background:#195b3f}
+.azm-workout-page .azm-workout-action>summary::after{color:#fff;background:#ffffff24}
+.azm-workout-page .formGrid>details{min-width:0}
+</style>`;
+function azmWorkoutPanel(title,content,open=false){
+ return `<details class="card"${open?' open':''}><summary>${title}</summary>${content}</details>`;
 }
-function completedSessionTitle(s){const count=s.exercises?.length||0;if(count)return s.exercises[0].name+(count>1?' + '+fmt(count-1)+' تمارين':'');return s.cardio>0?'كارديو '+(s.cardioType||''):'جلسة تدريب';}
+function trainingPage(){
+ const date=trainingDate||dateNow(),s=sessionFor(date),a=trainingSummary(s),en=appLanguage==='en';
+ const dateControl=`<div class="field card"><label for="trainingDate">التاريخ</label><input id="trainingDate" type="date" value="${safe(date)}" onchange="trainingDate=this.value;render()"></div>`;
+ const history=azmWorkoutPanel(en?'Workout history':'سجل التمرين والراحة',trainingHistory(date));
+ if(s.completed&&trainingExpandedDate!==date)return `<div class="azm-workout-page">${azmWorkoutStyles}${dateControl}${completedSessionBar(s,date)}${history}</div>`;
+ const summary=`<button class="button secondary" onclick="copyCoachSummary(true)">نسخ الجلسة لـChatGPT</button><p class="hint">انسخ الجلسة والصقها في محادثتك، أو اطلب من المساعد فتح التطبيق ومراجعتها. أرفق الصور في المحادثة عند الحاجة.</p><div id="copyStatus" class="subtle" style="white-space:pre-wrap"></div><p>${safe(cardioDescription(s))}</p><p>${fmt(azmSessionExercises(s).length)} مجموعات تمارين مسجلة • ${fmt(a.sets)} جولة • حجم الأوزان ${fmt(a.volume)} كجم</p>${s.bodyWeight?`<p class="hint">الوزن المستخدم للتقدير: ${fmt(s.bodyWeight)} كجم، آخر وزن مسجل حتى هذا التاريخ.</p>`:''}<p>${a.energy?`طاقة المقاومة التقديرية: ${fmt(a.energy[0])} - ${fmt(a.energy[1])} سعرة إجمالية تشمل طاقة الراحة.`:'سجّل مدة المقاومة ووزناً بتاريخ الجلسة أو قبلها لإظهار تقدير الطاقة.'}</p><p class="hint">هذا نطاق تقريبي واسع حسب شدة الجلسة، وليس قياساً فعلياً ولا توصية بزيادة الأكل. لا يشمل الكارديو. حجم الأوزان لا يساوي سعرات، ولا يحسب وزن الجسم في تمارين وزن الجسم. <a href="https://pacompendium.com/conditioning-exercise/" target="_blank" rel="noopener">مرجع تقدير النشاط</a></p>${s.pain?'<p class="notice">سجّلت ألماً. أوقف الحركة المؤلمة ولا تزد الحمل عليها. راجع مختصاً لتقييم ألم الكتف قبل اقتراح تمارين له.</p>':''}${s.exercises.map((x,i)=>exerciseCard(x,i,date)).join('')}`;
+ const tools=s.status!=='rest'?azmWorkoutPanel(en?'Rest timer':'مؤقت الراحة بين الجولات',restTimerCard())+
+ azmWorkoutPanel(en?'Workout routines':'روتينات الحديد',trainingRoutinePanel(s,date))+
+ azmWorkoutPanel(en?'Session summary and logged sets':'ملخص الحصة والجولات المسجلة',summary):'';
+ return `<div class="azm-workout-page">${azmWorkoutStyles}${dateControl}${azmGymPlanner()}${tools}${history}</div>`;
+}
+function azmWorkoutDevicePhoto(photo){
+ const path=trainingPhotoPath(photo);
+ return isTrainingPhotoData(photo)?`<img class="exercisePhoto" alt="صورة الجهاز المسجلة" src="${photo}">`:path?`<img class="exercisePhoto" alt="صورة الجهاز المسجلة" data-training-photo-path="${safe(path)}" hidden>`:'';
+}
+function azmSessionExercises(session){
+ const plan=session.gymPlan;
+ if(!plan)return session.exercises;
+ const custom=new Map(plan.moves.map(move=>['custom:'+move.id,move]));
+ const planned=Object.entries(plan.checks).flatMap(([key,entry])=>{
+  if(!entry.done||!(Number(entry.sets)>0)||!(Number(entry.reps)>0))return [];
+  const move=custom.get(key)||azmGymRowsByName.get(key.slice('library:'.length));
+  if(!move)return [];
+  const [name,,device]=move.row;
+  const timed=/بلانك|توازن|حمل|مشي المزارع/.test(name);
+  return [{name,device,group:move.group||'تمارين وظيفية',sets:Number(entry.sets),reps:timed?0:Number(entry.reps),seconds:timed?Number(entry.reps):0,weight:Number(entry.weight)||0,photo:move.photo||''}];
+ });
+ return [...session.exercises,...planned];
+}
+function completedSessionTitle(s){const exercises=azmSessionExercises(s),count=exercises.length;if(count)return exercises[0].name+(count>1?' + '+fmt(count-1)+' تمارين':'');return s.cardio>0?'كارديو '+(s.cardioType||''):'جلسة تدريب';}
 function completedSessionBar(s,date){const groups=s.groups?.length?' · '+safe(s.groups.join('، ')):'';const duration=s.gymPlan?.duration?` · ${fmt(s.gymPlan.duration)} دقيقة`:'';return `<div class="card completed-session-bar"><div class="completed-session-copy"><strong>${safe(completedSessionTitle(s))}</strong><small>${safe(date)}${groups}${duration}</small></div><button class="button" onclick="openTrainingSession('${date}')">فتح وتعديل</button></div>`;}
 function trainingHistory(excludeDate=''){const rows=Object.entries(state.training||{}).filter(([d])=>d!==excludeDate).sort(([a],[b])=>b.localeCompare(a));return `<div class="card" style="margin-top:16px"><h3>سجل التمرين والراحة</h3>${rows.map(([d,x])=>`<div class="meal"><span>${safe(d)} • ${x.status==='rest'?'راحة':'تمرين'} • ${safe(x.groups.join('، '))}</span><button class="button ghost" onclick="trainingDate='${safe(d)}';go('training')">عرض</button></div>`).join('')||'<div class="empty">ما سجلت أيام للحين</div>'}</div>`;}
 function openTrainingSession(date){trainingDate=date;trainingExpandedDate=date;render();window.scrollTo(0,0);}
@@ -762,8 +801,8 @@ function restTimerCard(){const left=restTimerSeconds(),label=left?`${Math.floor(
 function startRestTimer(seconds){restTimerEnd=Date.now()+seconds*1000;if(restTimerHandle)clearInterval(restTimerHandle);tickRestTimer();restTimerHandle=setInterval(tickRestTimer,250);}
 function stopRestTimer(){restTimerEnd=0;if(restTimerHandle)clearInterval(restTimerHandle);restTimerHandle=null;const el=document.getElementById('restTimerDisplay');if(el)el.textContent='جاهز';}
 function tickRestTimer(){const el=document.getElementById('restTimerDisplay');if(!el)return;const left=restTimerSeconds();el.textContent=left?`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`:'انتهت الراحة — ابدأ الجولة';if(left===0&&restTimerHandle){clearInterval(restTimerHandle);restTimerHandle=null;}}
-function trainingRoutinePanel(s,date){const routines=state.trainingRoutines||{};return `<div class="card routine-card" style="margin-top:16px"><div class="rowbetween"><div><h3>روتينات الحديد</h3><p class="hint">احفظ تمارين جلسة كقالب، ثم استخدمه مرة ثانية وعدّل الأوزان حسب أدائك.</p></div>${s.exercises.length?`<button class="button secondary" onclick="saveTrainingRoutine('${date}')">حفظ الجلسة كروتين</button>`:''}</div>${Object.entries(routines).map(([id,r])=>`<div class="routine-line"><div><strong>${safe(r.name)}</strong><small>${r.exercises.length} تمرين · ${r.exercises.map(x=>safe(x.name)).join('، ')}</small></div><div class="flex"><button class="button secondary" onclick="useTrainingRoutine('${safe(id)}','${date}')">استخدم الروتين</button><button class="button ghost" onclick="deleteTrainingRoutine('${safe(id)}')">حذف</button></div></div>`).join('')||'<p class="empty">احفظ أول روتين من تمارين جلسة مسجلة.</p>'}</div>`;}
-async function saveTrainingRoutine(date){const s=sessionFor(date);if(!s.exercises.length)return;const name=prompt('اسم الروتين، مثل: دفع أو سحب');if(!name?.trim())return;state.trainingRoutines||={};state.trainingRoutines[String(Date.now())]={name:name.trim().slice(0,60),exercises:s.exercises.map(({name,device,group,weight,sets,reps})=>({name,device,group,weight,sets,reps}))};save();await saveCloudSettings();render();}
+function trainingRoutinePanel(s,date){const routines=state.trainingRoutines||{};return `<div class="card routine-card" style="margin-top:16px"><div class="rowbetween"><div><h3>روتينات الحديد</h3><p class="hint">احفظ تمارين جلسة كقالب، ثم استخدمه مرة ثانية وعدّل الأوزان حسب أدائك.</p></div>${azmSessionExercises(s).some(x=>x.reps>0)?`<button class="button secondary" onclick="saveTrainingRoutine('${date}')">حفظ الجلسة كروتين</button>`:''}</div>${Object.entries(routines).map(([id,r])=>`<div class="routine-line"><div><strong>${safe(r.name)}</strong><small>${r.exercises.length} تمرين · ${r.exercises.map(x=>safe(x.name)).join('، ')}</small></div><div class="flex"><button class="button secondary" onclick="useTrainingRoutine('${safe(id)}','${date}')">استخدم الروتين</button><button class="button ghost" onclick="deleteTrainingRoutine('${safe(id)}')">حذف</button></div></div>`).join('')||'<p class="empty">احفظ أول روتين من تمارين جلسة مسجلة.</p>'}</div>`;}
+async function saveTrainingRoutine(date){const exercises=azmSessionExercises(sessionFor(date)).filter(x=>x.reps>0);if(!exercises.length)return;const name=prompt('اسم الروتين، مثل: دفع أو سحب');if(!name?.trim())return;state.trainingRoutines||={};state.trainingRoutines[String(Date.now())]={name:name.trim().slice(0,60),exercises:exercises.map(({name,device,group,weight,sets,reps})=>({name,device,group,weight,sets,reps}))};save();await saveCloudSettings();render();}
 async function useTrainingRoutine(id,date){const r=state.trainingRoutines?.[id];if(!r)return;const s=sessionFor(date);if(s.exercises.length&&!confirm('استبدال تمارين اليوم بهذا الروتين؟'))return;s.exercises=r.exercises.map(x=>({...x,photo:''}));s.status='trained';s.completed=false;for(const x of s.exercises)if(!s.groups.includes(x.group))s.groups.push(x.group);state.training||={};state.training[date]=s;await persistTraining();render();}
 async function deleteTrainingRoutine(id){if(!confirm('حذف هذا الروتين؟'))return;delete state.trainingRoutines[id];save();await saveCloudSettings();render();}
 function exerciseCard(x,i,date){
@@ -838,7 +877,7 @@ function coachSummarySource(sessionOnly=false){
  const sessions=sessionOnly?[[date,sessionFor(date)]]:Object.entries(state.training||{}).sort(([a],[b])=>b.localeCompare(a)).slice(0,14);
  const lines=['راجع بياناتي التالية وقدّم ملاحظاتك بالعربية. أي تعديل على الجدول يحتاج موافقتي.'];
  if(!sessionOnly){lines.push('أهدافي: '+JSON.stringify(state.profile),'آخر الأوزان: '+JSON.stringify([...state.weights].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10)),'آخر القياسات: '+JSON.stringify([...state.measurements].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5)),'اليوم الحالي من البرنامج: '+state.day+'؛ اليوم المفتوح: '+(state.openDay||'لم يحدد'));}
- for(const [d,s] of sessions){lines.push('التاريخ: '+d+' | '+(s.status==='rest'?'راحة':'تمرين')+' | الأقسام: '+s.groups.join('، '),'مدة المقاومة: '+s.minutes+' دقيقة؛ '+cardioDescription(s)+(s.cardioPhoto?'؛ توجد صورة جهاز الكارديو محفوظة':'')+'؛ ألم: '+(s.pain?'نعم':'لا'));for(const x of s.exercises)lines.push(x.name+(x.device?' - '+x.device:'')+' ('+x.group+'): '+x.weight+' كجم × '+x.reps+' تكرار × '+x.sets+' جولة'+(x.photo?'؛ توجد صورة محفوظة':''));}
+ for(const [d,s] of sessions){lines.push('التاريخ: '+d+' | '+(s.status==='rest'?'راحة':'تمرين')+' | الأقسام: '+s.groups.join('، '),'مدة المقاومة: '+s.minutes+' دقيقة؛ '+cardioDescription(s)+(s.cardioPhoto?'؛ توجد صورة جهاز الكارديو محفوظة':'')+'؛ ألم: '+(s.pain?'نعم':'لا'));for(const x of azmSessionExercises(s))lines.push(x.name+(x.device?' - '+x.device:'')+' ('+x.group+'): '+x.weight+' كجم × '+(x.seconds?x.seconds+' ثانية':x.reps+' تكرار')+' × '+x.sets+' جولة'+(x.photo?'؛ توجد صورة محفوظة':''));}
  return lines.join('\n');
 }
 async function copyCoachSummary(sessionOnly=false){
@@ -1084,6 +1123,14 @@ function azmGymDraft(date=trainingDate||dateNow()){
    draft.extra.unshift({name:previousChoice[0],activity:previousChoice[1]});
   }
   delete draft.cardio;
+  if(!draft.legacyCardioLoaded){
+   for(const activity of cardioActivitiesFor(sessionFor(date))){
+    if(!draft.extra.some(item=>item.name===activity.type&&Number(item.minutes)===Number(activity.minutes))){
+     draft.extra.push({name:activity.type,minutes:activity.minutes,distance:activity.distance,effort:activity.intensity,done:true});
+    }
+   }
+   draft.legacyCardioLoaded=true;
+  }
   draft.moves.forEach(move=>{
    if(move.prescription)move.row.prescription=move.prescription;
    if(!move.group)move.row.targets=[];
@@ -1118,21 +1165,41 @@ function azmGymUpdateDuration(input){
  status.textContent=azmGymSaveDraft(draft)?'':'تعذر حفظ المسودة على هالمتصفح.';
 }
 async function azmGymFinish(button){
- if(button.disabled)return;
+ if(button.disabled||trainingBusy)return;
  const form=button.form,date=trainingDate||dateNow(),draft=azmGymDraft(date);
  const duration=form.elements.gymDuration;
- const invalid=[duration,...form.querySelectorAll('[data-gym-check], [data-cardio-field]')].find(field=>!field.validity.valid);
- if(invalid){invalid.reportValidity();return;}
+ const resistance=form.elements.gymResistanceMinutes;
+ const invalid=[duration,resistance,...form.querySelectorAll('[data-gym-check], [data-cardio-field]')].find(field=>!field.validity.valid);
+ if(invalid){for(let panel=invalid.parentElement?.closest('details');panel;panel=panel.parentElement?.closest('details'))panel.open=true;invalid.reportValidity();return;}
  const profile=azmGymProfile(),old=sessionFor(date);
  const firstWeek=draft.firstWeek??azmGymIntroProgress(profile,date).remaining>0;
  const goalSettings=azmGymGoalSettings(draft);
  const gymPlan=JSON.parse(JSON.stringify({...draft,firstWeek,duration:Number(duration.value),goals:goalSettings.selected,primaryGoal:goalSettings.primary??'',plannedMinutes:goalSettings.time}));
  button.disabled=true;
+ const errors=form.querySelector('[data-gym-finish-status]');
+ const previousPhoto=old.cardioPhoto||'';
+ let cardioPhoto=cardioPhotoDrafts.has(date)?cardioPhotoDrafts.get(date):previousPhoto;
+ const pain=form.elements.gymPain.checked;
+ const minutes=Number(resistance.value);
+ const groups=[...new Set([...old.groups,...draft.types,...draft.moves.map(move=>move.group).filter(Boolean)])];
+ try{
+  if(isTrainingPhotoData(cardioPhoto))cardioPhoto=await uploadTrainingPhoto(cardioPhoto,date);
+  for(const move of gymPlan.moves)if(isTrainingPhotoData(move.photo)){
+   move.photo=await uploadTrainingPhoto(move.photo,date);
+   const current=draft.moves.find(item=>item.id===move.id);
+   if(current)current.photo=move.photo;
+  }
+ }catch(err){errors.textContent=err.message;button.disabled=false;return;}
+ const cardioActivities=gymPlan.extra.filter(item=>item.done&&Number(item.minutes)>0).map(item=>({type:item.name,minutes:Number(item.minutes),distance:Number(item.distance)||0,intensity:item.effort||''}));
+ const cardio=cardioActivities.reduce((total,item)=>total+item.minutes,0);
+ const bodyWeight=[...(state.weights||[])].filter(item=>item.date<=date).sort((a,b)=>b.date.localeCompare(a.date))[0]?.weight??old.bodyWeight??null;
  trainingExpandedDate=date;
  state.training||={};
- state.training[date]={...old,status:'trained',completed:true,gymPlan};
+ state.training[date]={...old,status:'trained',completed:true,gymPlan,minutes,pain,groups,cardioPhoto,cardioActivities,cardio,bodyWeight,cardioType:cardioActivities.map(item=>item.type).join('، ')};
  try{
   if(await persistTraining()){
+   cardioPhotoDrafts.delete(date);
+   if(previousPhoto&&previousPhoto!==cardioPhoto)void deleteTrainingPhoto(previousPhoto);
    draft.firstWeek=firstWeek;
    draft.duration=gymPlan.duration;
    azmGymSaveDraft(draft,date);
@@ -1242,7 +1309,7 @@ function azmGymPlan(draft,firstWeek,introLevel){
 }
 function azmGymPreviewVideo(form){
  const f=form.elements, name=f.gymCustomName.value.trim(), device=f.gymCustomDevice.value.trim();
- const preview=form.querySelector('[data-gym-video-preview]');
+ const preview=form.querySelector('#gymCustomVideoPreview');
  preview.hidden=!name;
  if(!name){preview.replaceChildren();return;}
  const candidates=azmGymCatalog[f.gymCustomGroup.value]||[];
@@ -1267,9 +1334,7 @@ function azmGymCustomPick(select){
   if(f.gymCustomDevice.value===f.gymCustomDeviceChoice.value)f.gymCustomDevice.value='';
   f.gymCustomNameChoice.innerHTML='<option value="">اختر تمريناً</option>'+exerciseChoiceOptions(group,0);
   f.gymCustomDeviceChoice.innerHTML='<option value="">اختر جهازاً أو أداة</option>'+exerciseChoiceOptions(group,1);
-  const section=select.closest('section');
-  section.querySelectorAll('[data-gym-resistance-inputs]').forEach(el=>el.hidden=group==='لياقة');
-  section.querySelector('[data-gym-cardio-inputs]').hidden=group!=='لياقة';
+
  }else if(select===f.gymCustomNameChoice&&select.value){
   f.gymCustomName.value=select.value;
   const match=(exerciseOptionsByGroup[group]||[]).find(([name])=>name===select.value);
@@ -1334,13 +1399,6 @@ function azmGymChangeDraft(button,action,index){
  }else{
   const name=f.gymCustomName.value.trim(),device=f.gymCustomDevice.value.trim();
   if(!name){f.gymCustomName.focus();return;}
-  if(f.gymCustomGroup.value==='لياقة'){
-   const duration=f.gymCustomMinutes,minutes=Number(duration.value);
-   if(!minutes||!duration.validity.valid){duration.focus();duration.reportValidity();return;}
-   const row=azmGymCatalog['لياقة'].find(item=>item[0]===name||item[1].toLowerCase()===name.toLowerCase());
-   draft.extra.push(row?{name:row[0],minutes,activity:row[1]}:{name:device?name+' · '+device:name,minutes});
-   duration.value='';
-  }else{
    const fields=[f.gymCustomWeight,f.gymCustomSets,f.gymCustomReps];
    const invalid=fields.find(input=>!input.validity.valid);
    if(invalid){invalid.reportValidity();return;}
@@ -1350,9 +1408,12 @@ function azmGymChangeDraft(button,action,index){
    const row=[name,match?.row[1]||name,device||match?.row[2]||'تمرين يدوي'];
    row.prescription={weight,sets,reps};
    if(!match)row.targets=[];
-   draft.moves.push({id:crypto.randomUUID(),group:match?.group,row,custom:true,prescription:row.prescription});
+   draft.moves.push({id:crypto.randomUUID(),group:match?.group||f.gymCustomGroup.value,row,custom:true,prescription:row.prescription,photo:trainingPhoto});
    fields.forEach(input=>input.value='');
-  }
+   trainingPhoto='';
+   form.querySelector('#exercisePhoto').value='';
+   form.querySelector('#photoPreview').hidden=true;
+   form.querySelector('#photoStatus').textContent='';
   f.gymCustomName.value='';
   f.gymCustomDevice.value='';
   f.gymCustomNameChoice.value='';
@@ -1368,6 +1429,7 @@ function azmGymChangeDraft(button,action,index){
 function azmGymRefreshPlan(form){
  const draft=azmGymDraft(),profile=azmGymProfile();
  form.querySelector('[data-gym-plan]').innerHTML=azmGymPlanHtml(draft,draft.firstWeek??(azmGymIntroProgress(profile,trainingDate||dateNow()).remaining>0),profile.mode==='new');
+ void hydrateTrainingPhotoImages();
 }
 function azmGymSelectType(button){
  const draft=azmGymDraft(),type=button.dataset.type;
@@ -1431,8 +1493,8 @@ function azmGymPlanner(){
  const isRest=sessionFor(date).status==='rest';
  const canPlan=Boolean(profile.mode);
  const showPlan=canPlan&&!isRest;
- const groups=Object.keys(azmGymCatalog);
- return `<details class="card" ${azmGymPlannerOpen?'open':''} ontoggle="azmGymPlannerOpen=this.open"><summary><strong>مكتبة التمارين · جهّز حصة النادي</strong></summary>
+ const groups=Object.keys(azmGymCatalog).filter(group=>group!=='لياقة');
+ return `<details class="card" ${azmGymPlannerOpen?'open':''} ontoggle="azmGymPlannerOpen=this.open"><summary><strong>${appLanguage==='en'?'Today’s workout':'حصة التمرين'}</strong></summary>
  <form class="formGrid" onsubmit="event.preventDefault()">
  <div class="field full"><label for="gymExperience">أول مرة تروح النادي؟</label>
  <select name="gymExperience" id="gymExperience" onchange="azmGymChangeExperience(this)">
@@ -1440,31 +1502,33 @@ function azmGymPlanner(){
  <option value="new" ${profile.mode==='new'?'selected':''}>إي، أول مرة</option>
  <option value="experienced" ${profile.mode==='experienced'?'selected':''}>لا، تمرنت من قبل</option>
  </select></div>
- ${canPlan?`<div class="flex full" aria-label="حالة اليوم">
+ ${`<div class="flex full" aria-label="حالة اليوم">
  <button type="button" class="button ${isRest?'secondary':''}" aria-pressed="${!isRest}" onclick="if(this.getAttribute('aria-pressed')==='false')setTrainingStatus('trained')">تمرين</button>
  <button type="button" class="button ${isRest?'':'secondary'}" aria-pressed="${isRest}" onclick="if(this.getAttribute('aria-pressed')==='false')setTrainingStatus('rest')">راحة</button></div>
- ${isRest?'<p class="hint full">اليوم راحة.</p>':''}`:''}
+ ${isRest?'<p class="hint full">اليوم راحة.</p>':''}`}
  ${showPlan?`
- ${azmGymGoalPicker(draft)}
+ <details class="full" open><summary>${appLanguage==='en'?'Workout goals and available time':'أهداف التمرين والوقت المتاح'}</summary>${azmGymGoalPicker(draft)}</details>
  ${firstWeek?`<p class="full hint">مرحلة البداية · خلصت ${fmt(intro.done)} من ${fmt(azmGymIntroSessions)} حصص جسم كامل. أيام الراحة ما تنحسب. بعد الحصة السابعة تقدر تختار أقسام الجسم.</p>`:`<fieldset class="full musclePicker"><legend>نوع تمرين اليوم</legend><p class="hint">تقدر تختار أكثر من نوع وتطلع لك حصة وحدة.</p><div class="flex">${Object.keys(azmGymRoutineRows).map(type=>`<button type="button" class="button ${draft.types.includes(type)?'':'secondary'}" data-type="${safe(type)}" aria-pressed="${draft.types.includes(type)}" onclick="azmGymSelectType(this)">${safe(type)}</button>`).join('')}</div></fieldset>`}
- <div class="full" data-gym-plan>${azmGymPlanHtml(draft,firstWeek,profile.mode==='new')}</div>
+ <details class="full" open><summary>${appLanguage==='en'?'Workout plan and results':'جدول الحصة وتسجيل الأداء'}</summary><div data-gym-plan>${azmGymPlanHtml(draft,firstWeek,profile.mode==='new')}</div></details>
  ${firstWeek&&date<=dateNow()?(intro.completedToday?'<p class="hint full">حسبنا لك حصة الجسم الكامل لهذا اليوم.</p>':'<div class="full"><button type="button" class="button" onclick="azmGymCompleteIntro()">أكملت حصة الجسم الكامل</button></div>'):''}
- <section class="full" aria-labelledby="gymCustomTitle">
- <div class="sectionHead"><h2 id="gymCustomTitle">أضف تمرين من عندك</h2></div>
+ <details class="full azm-workout-action" aria-labelledby="gymCustomTitle">
+ <summary id="gymCustomTitle">أضف تمرين من عندك</summary>
+ <section>
  <div class="formGrid">
  <div class="field full"><label for="gymCustomGroup">قسم التمرين</label><select id="gymCustomGroup" name="gymCustomGroup" onchange="azmGymCustomPick(this)"><option value="">اختر قسم من المكتبة</option>${groups.map(group=>`<option>${safe(group)}</option>`).join('')}</select></div>
  <div class="field"><label for="gymCustomNameChoice">اختر اسم التمرين</label><select id="gymCustomNameChoice" name="gymCustomNameChoice" onchange="azmGymCustomPick(this)"><option value="">اختر تمريناً</option></select><input id="gymCustomName" name="gymCustomName" oninput="azmGymPreviewVideo(this.form)" maxlength="100" aria-label="اسم التمرين" placeholder="أو اكتب اسم التمرين"></div>
  <div class="field"><label for="gymCustomDeviceChoice">اختر الجهاز أو الأداة</label><select id="gymCustomDeviceChoice" name="gymCustomDeviceChoice" onchange="azmGymCustomPick(this)"><option value="">اختر جهازاً أو أداة</option></select><input id="gymCustomDevice" name="gymCustomDevice" oninput="azmGymPreviewVideo(this.form)" maxlength="100" aria-label="اسم الجهاز أو الأداة" placeholder="أو اكتب اسم الجهاز (اختياري)"></div>
- <div class="full" data-gym-video-preview hidden></div>
- <div data-gym-cardio-inputs hidden><label class="field">مدة الكارديو بالدقايق<input name="gymCustomMinutes" type="number" min="1" max="240" step="1"></label></div>
+ <div id="gymCustomVideoPreview" class="full" data-gym-video-preview hidden></div>
  <div data-gym-resistance-inputs><label for="gymCustomWeight">الوزن بالكجم (اختياري)</label><input id="gymCustomWeight" name="gymCustomWeight" type="number" min="0" max="1000" step="0.5"></div>
  <div data-gym-resistance-inputs><label for="gymCustomSets">الجولات</label><input id="gymCustomSets" name="gymCustomSets" type="number" min="1" max="30"></div>
  <div data-gym-resistance-inputs><label for="gymCustomReps">التكرارات لكل جولة</label><input id="gymCustomReps" name="gymCustomReps" type="number" min="1" max="200"></div>
- <button class="button full" type="button" onclick="azmGymChangeDraft(this,'custom')">أضف للجدول</button>
- </div></section>
+ <div class="field full"><label for="exercisePhoto">صورة الجهاز (اختيارية)</label><input id="exercisePhoto" type="file" accept="image/jpeg,image/png,image/webp" onchange="prepareTrainingPhoto(this)"><div id="photoStatus" class="hint"></div><img id="photoPreview" class="exercisePhoto" alt="معاينة صورة الجهاز" hidden></div>
+ <p class="hint full">${appLanguage==='en'?'Add the same exercise again to log a set group with a different weight or rep count.':'إذا تغيّر الوزن أو التكرارات، أضف نفس التمرين مرة ثانية عشان تسجّل مجموعة جولات ثانية.'}</p>
+ <button id="exerciseSave" class="button full" type="button" onclick="azmGymChangeDraft(this,'custom')">أضف للجدول</button>
+ </div></section></details>
 
- <section class="full" aria-labelledby="gymExtraTitle">
- <div class="sectionHead"><h2 id="gymExtraTitle">أضف كارديو من عندك</h2></div>
+ <details class="full azm-workout-action" aria-labelledby="gymExtraTitle">
+ <summary id="gymExtraTitle">أضف كارديو من عندك</summary>
  <div class="formGrid">
  <label class="field">نوع الكارديو<select name="gymExtraType" onchange="azmGymPreviewCardio(this)">
  <option value="">اختر نشاط كارديو</option>${azmGymCardioOptions()}<option value="other">أضف نشاط يدويًا</option></select></label>
@@ -1472,17 +1536,21 @@ function azmGymPlanner(){
  <label class="field" hidden style="display:none">اسم الكارديو<input name="gymExtraName" maxlength="100"></label>
  <label class="field">المدة بالدقايق (اختياري)<input name="gymExtraMinutes" type="number" min="1" max="240" step="1"></label>
  <button class="button full" type="button" onclick="azmGymChangeDraft(this,'addCardio')">أضف الكارديو للجدول</button>
- </div></section>
- <section class="full card" aria-labelledby="gymFinishTitle">
- <h3 id="gymFinishTitle">حفظ حصة النادي</h3>
+ </div>
+ ${cardioPhotoPicker(date,sessionFor(date))}
+ </details>
+ <details class="full azm-workout-action" aria-labelledby="gymFinishTitle">
+ <summary id="gymFinishTitle">حفظ حصة النادي</summary>
  <div class="field" style="margin-block:12px">
  <label for="gymDuration"><strong>${appLanguage==='en'?'Actual session duration (minutes)':'مدة الحصة الفعلية (بالدقائق)'}</strong></label>
  <p class="hint" id="gymDurationHelp">${appLanguage==='en'?'After your workout, enter how many minutes the whole session took.':'بعد التمرين، اكتب جم دقيقة خذت منك الحصة كاملة.'}</p>
  <input id="gymDuration" name="gymDuration" aria-describedby="gymDurationHelp" placeholder="${appLanguage==='en'?'e.g. 75':'مثال: ٧٥'}" style="width:100%;max-width:16rem" type="number" min="1" max="1440" step="1" inputmode="numeric" required value="${safe(String(draft.duration??sessionFor(date).gymPlan?.duration??''))}" oninput="azmGymUpdateDuration(this)">
  </div>
- <button type="button" class="button full" onclick="azmGymFinish(this)">${sessionFor(date).gymPlan?'حفظ التعديلات':'حفظ التمرين وإنهاء الحصة'}</button>
+ <label class="field">${appLanguage==='en'?'Resistance training minutes (optional)':'مدة المقاومة بالدقائق (اختياري)'}<input name="gymResistanceMinutes" type="number" min="0" max="300" value="${sessionFor(date).minutes||''}"></label>
+ <label class="checkline"><input name="gymPain" type="checkbox" ${sessionFor(date).pain?'checked':''}>${appLanguage==='en'?'I felt pain during the workout':'حسّيت بألم أثناء التمرين'}</label>
+ <button id="trainingDetailsSave" type="button" class="button full" ${cardioPhotoJobs.has(date)?'disabled':''} onclick="azmGymFinish(this)">${sessionFor(date).gymPlan?'حفظ التعديلات':'حفظ التمرين وإنهاء الحصة'}</button>
  <p class="hint" data-gym-finish-status aria-live="polite"></p>
- </section>
+ </details>
 `:''}
  <details class="full azm-gym-browser"><summary><strong>تصفّح كل التمارين والأجهزة</strong></summary><style>
 .azm-gym-browser .azm-food-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-block:10px}
@@ -1515,7 +1583,7 @@ function azmGymPlanHtml(draft,firstWeek,introLevel){
  const otherCardio=draft.extra.map((item,index)=>index===suggestedIndex?'':azmGymCardioEntry(item,index)).join('');
 
  const warmup=p.legs?'ابدأ بمشي خفيف أو دراجة، بعدها حرّك الكاحل والورك بمدى مريح.':p.moves.length?'ابدأ بمشي خفيف، بعدها حرّك المفاصل اللي تستخدمها اليوم بمدى مريح.':'ابدأ على جهاز الكارديو بوتيرة سهلة وزِدها تدريجيًا.';
- const rows=p.moves.map(({row,group,custom,id})=>{
+ const rows=p.moves.map(({row,group,custom,id,photo})=>{
   const timed=/بلانك|توازن|حمل|مشي المزارع/.test(row[0]);
   const sets=row.prescription?.sets??p.sets;
   const reps=row.prescription?.reps??(timed?'١٥–٣٠ ثانية':fmt(p.reps[0])+'–'+fmt(p.reps[1]));
@@ -1530,7 +1598,7 @@ function azmGymPlanHtml(draft,firstWeek,introLevel){
   const remove=custom?`<button type="button" class="button ghost" onclick="azmGymChangeDraft(this,'removeMove',${draft.moves.findIndex(item=>item.row===row)})" aria-label="احذف ${safe(row[0])} من الجدول">حذف</button>`:'';
   return `<tr data-gym-move="${safe(key)}" style="${checked.done?'background-color:#eef7e7':''}">
    <td><label class="checkline"><input type="checkbox" data-gym-done aria-label="تم ${safe(row[0])}" ${checked.done?'checked':''} onchange="azmGymUpdateCheck(this)">تم</label><strong>${safe(row[0])}</strong><br><small>${safe(row[2])}</small>${remove}</td>
-   <td>${azmGymTargetHtml(row,group)}</td>
+   <td>${azmGymTargetHtml(row,group)}${azmWorkoutDevicePhoto(photo)}</td>
    <td><div style="padding:8px 10px;margin-block-end:12px;border-radius:8px;background:#eef7e7;color:#27432e">
     <strong>المقترح</strong><br><span>${fmt(sets)} جولات · ${safe(typeof reps==='number'?fmt(reps):reps)}${timed?(typeof reps==='number'?' ثانية':''):' تكرار لكل جولة'}</span>
     ${canProgress?`<p class="hint">آخر وزن ${fmt(previous.weight)} كجم. إذا نفس الجهاز والأداء، جرّب أصغر زيادة متاحة.</p>`:''}</div>
