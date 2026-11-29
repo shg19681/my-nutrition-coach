@@ -30,9 +30,9 @@ function mealRowsCalories(date,mi,meal,editable=true){
  return {total,html:`<div class="meal-calories"><b>${tr('مجموع الوجبة')}: ${fmt(total)} ${tr('سعرة')}</b><div class="ingredient-calories">${lines}</div></div>`};
 }
 function datedMealRows(key,index,checks=true,collapsible=false){const w=getMealWeek(key),date=addDate(key,index);if(azmIsOpen(w,index))return '<div class="empty">يوم مفتوح</div>';const meals=datedMeals(key,index);const cards=meals.map((m,i)=>{const c=mealRowsCalories(date,i,m,w.status==='approved'||(collapsible&&w.status==='draft'));const title=safe(azmMealText(m,'title')),detail=safe(azmMealText(m,'detail'));
- const recipeOptions=collapsible&&w.status==='draft'&&m.parts?azmNamedDishPicker(m,w,index,i)+azmRecipeChoices(m,index,i):'';
+ const recipeOptions=collapsible&&w.status==='draft'&&m.parts?azmNamedDishPicker(m,w,index,i,key)+azmRecipeChoices(m,index,i,key):'';
  const editLabel=appLanguage==='en'?(!m.detail?'Enter meal details':'Meal details and translation'):(!m.detail?'أدخل تفاصيل الوجبة':'تفاصيل الوجبة والترجمة');
- const perMealEditor=collapsible?`<details class="azm-meal-details"><summary>${editLabel}</summary>${mealEditor(w,index,i)}</details>`:'';
+ const perMealEditor=collapsible?`<details class="azm-meal-details"><summary>${editLabel}</summary>${mealEditor(w,index,i,key)}</details>`:'';
  const contents=`<small>${detail}</small>${c.html}${recipeOptions}${perMealEditor}`;
  return `<div class="meal meal-with-calories ${collapsible?'azm-food-meal':''}"><div>${collapsible?
   `<details class="azm-meal-toggle" data-meal-panel="${date}-${i}" ${azmOpenMealPanels.has(date+'-'+i)?'open':''} ontoggle="azmRememberMealPanel(this)"><summary><strong>${title}</strong><small>${fmt(c.total)} ${tr('سعرة')}</small></summary><div class="azm-meal-content">${contents}</div></details>`:
@@ -129,7 +129,7 @@ const azmFoodPageStyles=`<style>
 </style>`;
 function foodPage(){return `<section class="azm-food-page">${azmFoodPageStyles}${foodPageContent()}</section>`;}
 function foodPageContent(){const keys=Object.keys(state.mealWeeks||{}).sort();if(!keys.length)return azmInstallGuide(true)+azmGeneratorCard()+'<div class="card"><button class="button secondary" onclick="createFirstMealWeek()">إنشاء مسودة يدوية</button></div>';if(!getMealWeek(selectedWeek)){selectedWeek=keys.at(-1);selectedMealDate=selectedWeek;}const w=getMealWeek(selectedWeek),index=Math.round((new Date(selectedMealDate+'T12:00:00Z')-new Date(selectedWeek+'T12:00:00Z'))/86400000);const next=addDate(weekStart(dateNow()),7);
-return `${azmGeneratorCard()}${azmInstallGuide()}<details class="card" open><summary>جدول الأكل الأسبوعي</summary><p class="subtle">الأسبوع من الأحد إلى السبت.</p><div class="field"><label for="mealWeek">الأسبوع</label><select id="mealWeek" onchange="chooseMealWeek(this.value)">${keys.map(k=>`<option value="${k}" ${k===selectedWeek?'selected':''}>${k} إلى ${addDate(k,6)} · ${getMealWeek(k).status==='approved'?'معتمد':'مسودة'}</option>`).join('')}</select></div><p class="tag">${w.status==='approved'?'معتمد':'مسودة للمراجعة؛ لا تُرسل للطباخ بعد'}</p><div class="daytabs">${weekNames.map((name,i)=>`<button class="${index===i?'active':''}" onclick="selectedMealDate='${addDate(selectedWeek,i)}';render()">${name}<br>${addDate(selectedWeek,i)}${azmIsOpen(w,i)?' ★':''}</button>`).join('')}</div><h3 style="margin-top:20px">${dateLabel(selectedMealDate)}</h3>${datedMealRows(selectedWeek,index,true,true)}${Array.isArray(w.openDays)?`<p class="hint">الأيام المفتوحة: ${safe(azmOpenDays(w).map(i=>weekNames[i]).join('، ')||'ما فيه')}</p>${azmDayFuelNote(w,index)}`:`<div class="field"><label for="weekOpen">اليوم المفتوح</label><select id="weekOpen" onchange="changeWeekOpen(Number(this.value))">${weekNames.map((n,i)=>`<option value="${i}" ${azmIsOpen(w,i)?'selected':''}>${n}</option>`).join('')}</select></div>`}${!azmIsOpen(w,index)?`<details><summary>طريقة تحضير وجبات اليوم</summary><p style="white-space:pre-wrap">${safe(azmMealText(w.days[azmSourceIndex(w,index)],'recipe'))}</p><details><summary>${appLanguage==='en'?'Edit cooking notes':'تعديل ملاحظات الطبخ'}</summary>${mealEditor(w,index)}</details></details>`:''}<details style="margin-top:15px"><summary>دليل الطبخ والتتبيلات والمرافقات</summary><p style="white-space:pre-wrap">${safe(kitchenGuide)}</p></details><p class="notice">اتبع حالة الوزن المكتوبة بجانب المكوّن. الأرز والبطاطا بعد الطبخ، واللحوم والدجاج دون عظم. البيض والتمر بالعدد كما اعتمدتهما؛ أوزانهما التقريبية في ملف الطباخ. أوقات الطبخ تقديرية وليست ضماناً للسلامة.</p><div class="flex" style="margin-top:16px">${w.status!=='approved'?'<button class="button" onclick="approveMealWeek()">اعتماد هذا الأسبوع</button>':''}<button type="button" class="button ghost" onclick="deleteSelectedMealWeek()">${w.status==='approved'?'مسح جدول الغذاء':'مسح المسودة'}</button></div></details><details class="card"><summary>رسالة الطباخ</summary>${w.status==='approved'?`<p style="white-space:pre-wrap">${safe(datedChefMessage())}</p><button type="button" class="button" onclick="printChefGuide()">طباعة / حفظ PDF للطباخ</button><a class="button secondary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(datedChefMessage())}">فتح واتساب برسالة جاهزة</a>`:'<p>راجع المسودة واعتمدها لتجهيز رسالة الطباخ.</p>'}<p class="hint">الإرسال من واتساب بيدك، ولا يحدث تلقائياً.</p></details>`;}
+return `${azmGeneratorCard()}${azmInstallGuide()}<details class="card" open><summary>جدول الأكل الأسبوعي</summary><p class="subtle">الأسبوع من الأحد إلى السبت.</p><div class="field"><label for="mealWeek">الأسبوع</label><select id="mealWeek" onchange="chooseMealWeek(this.value)">${keys.map(k=>`<option value="${k}" ${k===selectedWeek?'selected':''}>${k} إلى ${addDate(k,6)} · ${getMealWeek(k).status==='approved'?'معتمد':'مسودة'}</option>`).join('')}</select></div><p class="tag">${w.status==='approved'?'معتمد':'مسودة للمراجعة؛ لا تُرسل للطباخ بعد'}</p><div class="daytabs">${weekNames.map((name,i)=>`<button class="${index===i?'active':''}" onclick="selectedMealDate='${addDate(selectedWeek,i)}';render()">${name}<br>${addDate(selectedWeek,i)}${azmIsOpen(w,i)?' ★':''}</button>`).join('')}</div><h3 style="margin-top:20px">${dateLabel(selectedMealDate)}</h3>${datedMealRows(selectedWeek,index,true,true)}${Array.isArray(w.openDays)?`<p class="hint">الأيام المفتوحة: ${safe(azmOpenDays(w).map(i=>weekNames[i]).join('، ')||'ما فيه')}</p>${azmDayFuelNote(w,index)}`:`<div class="field"><label for="weekOpen">اليوم المفتوح</label><select id="weekOpen" onchange="changeWeekOpen(Number(this.value))">${weekNames.map((n,i)=>`<option value="${i}" ${azmIsOpen(w,i)?'selected':''}>${n}</option>`).join('')}</select></div>`}${azmDailyCooking(w,index,selectedWeek)}<details style="margin-top:15px"><summary>دليل الطبخ والتتبيلات والمرافقات</summary><p style="white-space:pre-wrap">${safe(kitchenGuide)}</p></details><p class="notice">اتبع حالة الوزن المكتوبة بجانب المكوّن. الأرز والبطاطا بعد الطبخ، واللحوم والدجاج دون عظم. البيض والتمر بالعدد كما اعتمدتهما؛ أوزانهما التقريبية في ملف الطباخ. أوقات الطبخ تقديرية وليست ضماناً للسلامة.</p><div class="flex" style="margin-top:16px">${w.status!=='approved'?'<button class="button" onclick="approveMealWeek()">اعتماد هذا الأسبوع</button>':''}<button type="button" class="button ghost" onclick="deleteSelectedMealWeek()">${w.status==='approved'?'مسح جدول الغذاء':'مسح المسودة'}</button></div></details><details class="card"><summary>رسالة الطباخ</summary>${w.status==='approved'?`<p style="white-space:pre-wrap">${safe(datedChefMessage())}</p><button type="button" class="button" onclick="printChefGuide()">طباعة / حفظ PDF للطباخ</button><a class="button secondary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(datedChefMessage())}">فتح واتساب برسالة جاهزة</a>`:'<p>راجع المسودة واعتمدها لتجهيز رسالة الطباخ.</p>'}<p class="hint">الإرسال من واتساب بيدك، ولا يحدث تلقائياً.</p></details>`;}
 function azmMealText(record,key){
  const value=String(record[key]??''),version=record.english?.[key];
  return appLanguage==='en'&&version?.source===value?version.text:tr(value);
@@ -143,13 +143,13 @@ function azmEnglishMealField(record,key,name,label,max){
  const initial=record.english?.[key]?.source===String(record[key]??'')?record.english[key].text:ready?value:'';
  return `<label class="field">${label}<textarea name="en_${name}" lang="en" dir="ltr" data-english-for="${name}" data-original="${safe(String(record[key]??''))}" maxlength="${max}">${safe(initial)}</textarea></label>`;
 }
-function mealEditor(w,index,mi=null){
+function mealEditor(w,index,mi=null,key=selectedWeek){
  if(azmIsOpen(w,index))return '<p>اليوم مفتوح، بدون وجبات محددة.</p>';
- const day=w.days[azmSourceIndex(w,index)], meal=mi===null?null:datedMeals(selectedWeek,index)[mi];
+ const day=w.days[azmSourceIndex(w,index)], meal=mi===null?null:datedMeals(key,index)[mi];
  const originals=meal?
   `<div class="field"><label>اسم الوجبة<input name="title${mi}" value="${safe(meal.title)}" maxlength="120" required></label><label>المقادير والكميات<textarea name="detail${mi}" maxlength="2000" required>${safe(meal.detail)}</textarea></label></div>`:
   `<label class="field">طريقة التحضير<textarea name="recipe" maxlength="5000">${safe(day.recipe)}</textarea></label>`;
- return `<form onsubmit="saveMealEdits(event,${index})">
+ return `<form onsubmit="saveMealEdits(event,${index},'${safe(key)}')">
  ${appLanguage==='en'?`<section lang="en" dir="ltr"><h4>English recipe</h4>
  <p class="hint">Review the English text before saving. The original recipe is below.</p>
  <button type="button" class="button secondary" onclick="translateAzmMealForm(this)">Translate to English</button>
@@ -185,9 +185,10 @@ async function translateAzmMealForm(button){
   status.textContent='Automatic translation is unavailable. Type or paste the English text above.';
  }finally{translator?.destroy();button.disabled=false;}
 }
-async function saveMealEdits(e,index){
+async function saveMealEdits(e,index,key=selectedWeek){
  e.preventDefault();
- const form=e.target,f=new FormData(form),w=editWeek(selectedWeek),day=w.days[azmSourceIndex(w,index)];
+ const form=e.target,f=new FormData(form),w=getMealWeek(key),day=w?.days[azmSourceIndex(w,index)];
+ if(!day||azmIsOpen(w,index))return;
  if(form.dataset.saving)return;
  const fields=[...form.querySelectorAll('[data-english-for]')];
  for(const field of fields){
@@ -211,7 +212,7 @@ async function saveMealEdits(e,index){
   if(!f.has('title'+i)||!f.has('detail'+i))return m;
   const title=String(f.get('title'+i)).trim(),detail=String(f.get('detail'+i)).trim();
   changed||=title!==m.title||detail!==m.detail;
-  if(detail!==m.detail)clearMealIngredientSwaps(addDate(selectedWeek,index),i);
+  if(detail!==m.detail)clearMealIngredientSwaps(addDate(key,index),i);
   const updated=detail===m.detail?{...m,title}:{title,detail,english:m.english};
   saveTranslation(updated,'title','title'+i);
   saveTranslation(updated,'detail','detail'+i);
@@ -227,7 +228,31 @@ async function saveMealEdits(e,index){
 async function changeWeekOpen(index){const w=editWeek(selectedWeek);if(azmIsOpen(w,index))return;w.open=index;w.status='draft';await saveMealState();render();}
 async function approveMealWeek(){const week=getMealWeek(selectedWeek);if(!week||weekNames.some((_,i)=>!azmIsOpen(week,i)&&(!datedMeals(selectedWeek,i).length||datedMeals(selectedWeek,i).some(meal=>!meal.detail.trim()))))return alert('عبّ مقادير كل أيام الخطة قبل الاعتماد.');if(!confirm('اعتماد الوجبات والكميات واليوم المفتوح لهذا الأسبوع بعد مراجعتها؟'))return;editWeek(selectedWeek).status='approved';await saveMealState();render();}
 function datedChefMessageSource(){const w=getMealWeek(selectedWeek);return `جدول ${selectedWeek} إلى ${addDate(selectedWeek,6)} معتمد.\nالأيام المفتوحة: ${azmOpenDays(w).map(i=>dateLabel(addDate(selectedWeek,i))).join('، ')||'ما فيه'}.\n\n`+weekNames.map((name,i)=>{const date=addDate(selectedWeek,i);return `${name} ${date}\n`+(azmIsOpen(w,i)?'يوم مفتوح':datedMeals(selectedWeek,i).map((m,mi)=>{const swaps=parseMealIngredients(m).map((x,ii)=>{const sw=state.mealSwaps?.[swapKey(date,mi,ii)];return sw?`${x.name}: يستبدل بـ ${sw.name} ${sw.amount} غ (≈ ${Math.round(sw.amount*sw.kcal100/100)} سعرة)`:''}).filter(Boolean);return azmMealText(m,'title')+': '+azmMealText(m,'detail')+(swaps.length?'\nبدائل معتمدة: '+swaps.join('؛ '):'')}).join('\n'))}).join('\n\n');}
-function dashboard(){const today=dateNow(),key=weekStart(today),w=getMealWeek(key),index=new Date(today+'T12:00:00Z').getUTCDay();return `${!Object.keys(state.mealWeeks||{}).length?azmInstallGuide(true):azmInstallGuide()}<div class="card"><h3>وجبات ${dateLabel(today)}</h3>${w?.status==='approved'?datedMealRows(key,index):'<p>ما فيه جدول معتمد لهالتاريخ. افتح الغذاء وجهّز مسودتك أو راجع جدولك.</p>'}<button class="button secondary" onclick="chooseMealWeek('${w?key:(selectedWeek||key)}');go('food')">عرض الجدول الأسبوعي</button></div><div class="grid" style="margin-top:16px">${cardMetric('آخر وزن',latest()?fmt(latest().weight):'—','كجم',latest()?.date||'')}${cardMetric('الوزن المستهدف',state.profile.goalWeight?fmt(state.profile.goalWeight):'—','كجم','')}${cardMetric('هدف البروتين',state.profile.protein?fmt(state.profile.protein):'—','غ','هدف تخطيطي')}</div><div class="card" style="margin-top:16px"><h3>تمرين اليوم</h3><p>${sessionFor(today).status==='trained'?'تمرنت':sessionFor(today).status==='rest'?'راحة':'لم يُسجّل'}</p><button class="button" onclick="go('training')">سجّل التمرين أو الراحة</button></div><div class="card" style="margin-top:16px"><h3>تطور الوزن</h3>${chart()}</div>`;}
+function azmDailyCooking(week,index,key){
+ const day=week?.days[azmSourceIndex(week,index)];
+ if(!day||azmIsOpen(week,index))return '';
+ return `<details><summary>طريقة تحضير وجبات اليوم</summary><p style="white-space:pre-wrap">${safe(azmMealText(day,'recipe'))}</p>
+ <details><summary>${appLanguage==='en'?'Edit cooking notes':'تعديل ملاحظات الطبخ'}</summary>${mealEditor(week,index,null,key)}</details></details>`;
+}
+function dashboard(){
+ const today=dateNow(),key=weekStart(today),week=getMealWeek(key);
+ const index=new Date(today+'T12:00:00Z').getUTCDay(),en=appLanguage==='en';
+ const weekKey=week?key:(selectedWeek||key);
+ const status=sessionFor(today).status;
+ const currentWeight=latest();
+ return `<section class="azm-food-page azm-home-page">${azmFoodPageStyles}
+ <details class="card" open><summary><strong>${en?'Today’s meals':'غذاء اليوم'}</strong></summary>
+ <p class="hint">${dateLabel(today)}</p>
+ ${week? `${week.status==='draft'?`<p class="tag">${en?'Draft meal plan':'مسودة جدول الغذاء'}</p>`:''}${datedMealRows(key,index,true,true)}${azmDailyCooking(week,index,key)}`:
+ '<p>ما فيه جدول معتمد لهالتاريخ. افتح الغذاء وجهّز مسودتك أو راجع جدولك.</p>'}
+ <button type="button" class="button secondary" onclick="selectedWeek='${safe(weekKey)}';selectedMealDate='${safe(week?today:weekKey)}';go('food')">عرض الجدول الأسبوعي</button>
+ </details>
+ <details class="card"><summary><strong>تمرين اليوم</strong></summary><p>${status==='trained'?'تمرنت':status==='rest'?'راحة':'لم يُسجّل'}</p><button type="button" class="button" onclick="go('training')">سجّل التمرين أو الراحة</button></details>
+ <details class="card"><summary><strong>${en?'Weight and nutrition goals':'الوزن وأهداف التغذية'}</strong></summary><div class="grid">${cardMetric('آخر وزن',currentWeight?fmt(currentWeight.weight):'—','كجم',currentWeight?.date||'')}${cardMetric('الوزن المستهدف',state.profile.goalWeight?fmt(state.profile.goalWeight):'—','كجم','')}${cardMetric('هدف البروتين',state.profile.protein?fmt(state.profile.protein):'—','غ','هدف تخطيطي')}</div></details>
+ <details class="card"><summary><strong>تطور الوزن</strong></summary>${chart()}</details>
+ ${azmInstallGuide(!Object.keys(state.mealWeeks||{}).length)}
+ </section>`;
+}
 
 function datedChefMessage(){return tr(datedChefMessageSource());}
 
@@ -645,16 +670,16 @@ function azmAlternatives(week,meal,part){
  }).slice(0,3);
 }
 
-function azmRecipeChoices(meal,index,mi){
+function azmRecipeChoices(meal,index,mi,key=selectedWeek){
  return '<h5>اختَر الطبق وطريقة الطبخ</h5>'+meal.parts.map((id,anchor)=>{
   const food=azmFoods[id];
   if(!food)return '';
   return `<details><summary>٣ وصفات مع ${safe(food.name)}</summary><ol>${azmDishOptions(meal,anchor).map(([name,steps],dish)=>`
-   <li><strong>${safe(name)}</strong><p>${safe(steps)}</p><button type="button" class="button secondary" onclick="setAzmDish(${index},${mi},${anchor},${dish})">${meal.anchor===anchor&&meal.dish===dish?'الوصفة الحالية':'اختَر هالطبق'}</button></li>`).join('')}</ol></details>`;
+   <li><strong>${safe(name)}</strong><p>${safe(steps)}</p><button type="button" class="button secondary" onclick="setAzmDish(${index},${mi},${anchor},${dish},'${safe(key)}')">${meal.anchor===anchor&&meal.dish===dish?'الوصفة الحالية':'اختَر هالطبق'}</button></li>`).join('')}</ol></details>`;
  }).join('');
 }
-async function setAzmDish(index,mi,anchor,dish){
- const week=getMealWeek(selectedWeek),meal=datedMeals(selectedWeek,index)[mi];
+async function setAzmDish(index,mi,anchor,dish,key=selectedWeek){
+ const week=getMealWeek(key),meal=datedMeals(key,index)[mi];
  if(week?.status!=='draft'||!azmFoods[meal?.parts?.[anchor]]||![0,1,2].includes(dish))return;
  const source=azmSourceIndex(week,index),day=week.days[source];
  const {namedRecipe,amounts,...base}=meal;
@@ -1145,24 +1170,24 @@ function azmDraftNamedOptions(meal,week){
  const fish=azmFoods[meal.parts[0]]?.group==='fish';
  return azmMatchedRecipes(week.preferences||{},slot,fish);
 }
-async function chooseAzmNamedDish(index,mi,id){
- const week=getMealWeek(selectedWeek);
- const meal=datedMeals(selectedWeek,index)[mi];
+async function chooseAzmNamedDish(index,mi,id,key=selectedWeek){
+ const week=getMealWeek(key);
+ const meal=datedMeals(key,index)[mi];
  if(week?.status!=='draft'||!meal?.parts||!azmDraftNamedOptions(meal,week).includes(id))return;
  const source=azmSourceIndex(week,index),day=week.days[source];
  const replacement=azmNamedMeal(meal.label,id);
- clearMealIngredientSwaps(addDate(selectedWeek,index),mi);
+ clearMealIngredientSwaps(addDate(key,index),mi);
  day.meals[mi]=azmKeepMealPortion(meal,replacement,day);
  day.recipe=azmDayDirections(day.meals);
  await saveMealState();
  render();
 }
 
-function azmNamedDishPicker(meal,week,index,mi){
+function azmNamedDishPicker(meal,week,index,mi,key=selectedWeek){
  const options=azmDraftNamedOptions(meal,week);
  if(!options.length)return '';
  return `<label class="field">بدّل إلى طبق كامل من اختياراتك
-  <select onchange="if(this.value!=='')chooseAzmNamedDish(${index},${mi},Number(this.value))">
+  <select onchange="if(this.value!=='')chooseAzmNamedDish(${index},${mi},Number(this.value),'${safe(key)}')">
    <option value="">اختَر طبق</option>
    ${options.map(id=>`<option value="${id}" ${meal.namedRecipe===id?'selected':''}>${safe(azmNamedRecipes[id][1])}</option>`).join('')}
   </select></label>`;
