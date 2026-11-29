@@ -127,7 +127,160 @@ const azmFoodPageStyles=`<style>
  .azm-food-page .azm-meal-toggle>summary>small{order:3;flex-basis:100%}
 }
 </style>`;
-function foodPage(){return `<section class="azm-food-page">${azmFoodPageStyles}${foodPageContent()}</section>`;}
+function foodPage(){return azmCookOpen?azmCookPortal():`<section class="azm-food-page">${azmFoodPageStyles}${azmCookEntry()}${foodPageContent()}</section>`;}
+
+let azmCookOpen=false,azmCookPanel=null;
+function azmCookState(){
+ if(azmCookPanel?.account!==accountId)azmCookPanel={account:accountId,subscribers:[],links:[],weeks:[]};
+ return azmCookPanel;
+}
+const azmCookCopy=(ar,en)=>appLanguage==='en'?en:ar;
+function azmCookEntry(){
+ return `<button type="button" class="button secondary" onclick="azmOpenCookPortal()">${azmCookCopy('لوحة الطباخ','Kitchen dashboard')}</button>`;
+}
+async function azmOpenCookPortal(){
+ azmCookOpen=true;
+ if(page!=='food')go('food');
+ await azmCookReload();
+}
+function azmCloseCookPortal(){azmCookOpen=false;render();}
+async function azmCookReload(){
+ const panel=azmCookState();panel.loading=true;panel.error='';render();
+ const [subs,links]=await Promise.all([
+  supabaseClient.rpc('azm_cook_subscribers'),
+  supabaseClient.from('azm_cook_access').select('cook_id,subscriber_label').order('subscriber_label')
+ ]);
+ if(panel.account!==accountId)return;
+ panel.loading=false;
+ if(subs.error||links.error)panel.error='load';
+ else{
+  panel.subscribers=subs.data||[];panel.links=links.data||[];
+  if(!panel.subscribers.some(s=>s.subscriber_id===panel.selected)){panel.selected=null;panel.weeks=[];}
+ }
+ if(azmCookOpen&&page==='food'){
+  if(panel.selected&&!panel.error)await azmCookChoose(panel.selected);
+  else render();
+ }
+}
+async function azmCookChoose(id){
+ const panel=azmCookState();
+ if(!panel.subscribers.some(s=>s.subscriber_id===id))return;
+ panel.selected=id;panel.weeks=[];panel.loadingWeek=true;panel.weekError=false;render();
+ const result=await supabaseClient.rpc('azm_cook_weeks',{p_subscriber:id});
+ if(panel.account!==accountId||panel.selected!==id)return;
+ panel.loadingWeek=false;panel.weekError=Boolean(result.error);panel.weeks=result.data||[];
+ const current=weekStart(dateNow());
+ panel.weekKey=panel.weeks.some(w=>w.week_key===current)?current:panel.weeks[0]?.week_key;
+ if(azmCookOpen&&page==='food')render();
+}
+async function azmCookLink(event){
+ event.preventDefault();
+ const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('[role="status"]');
+ if(button.disabled)return;
+ const owner=accountId,code=form.elements.cookCode.value.trim().toLowerCase(),label=form.elements.subscriberLabel.value.trim();
+ if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(code)||code===owner||!label||label.length>80){status.textContent=azmCookCopy('راجع رمز حساب الطباخ والاسم.','Check the cook’s account code and display name.');return;}
+ button.disabled=true;
+ try{
+  const {error}=await supabaseClient.from('azm_cook_access').upsert({subscriber_id:owner,cook_id:code,subscriber_label:label},{onConflict:'subscriber_id,cook_id'});
+  if(owner!==accountId)return;
+  if(error)status.textContent=azmCookCopy('تعذر الربط. تأكد إن الطباخ مسجّل في عزم وإن الرمز صحيح.','Could not link the cook. Check that they have an AZM account and that the code is correct.');
+  else await azmCookReload();
+ }finally{button.disabled=false;}
+}
+async function azmCookUnlink(button){
+ const owner=accountId,id=button.dataset.cookId;
+ if(!confirm(azmCookCopy('تلغي وصول هالطباخ إلى جداولك؟','Remove this cook’s access to your plans?')))return;
+ button.disabled=true;
+ try{
+  const {error}=await supabaseClient.from('azm_cook_access').delete().eq('subscriber_id',owner).eq('cook_id',id);
+  if(owner!==accountId)return;
+  if(error)alert(azmCookCopy('تعذر إلغاء الربط.','Could not remove access.'));
+  else await azmCookReload();
+ }finally{button.disabled=false;}
+}
+async function azmCopyCookCode(button){
+ const output=button.form?.querySelector('[role="status"]')||button.parentElement.querySelector('[role="status"]');
+ try{await navigator.clipboard.writeText(accountId);output.textContent=azmCookCopy('تم نسخ الرمز.','Code copied.');}
+ catch{output.textContent=azmCookCopy('انسخ الرمز من الخانة فوق.','Copy the code from the field above.');}
+}
+function azmCookCard(title,content,open=false){
+ return `<details class="card"${open?' open':''}><summary><strong>${title}</strong></summary>${content}</details>`;
+}
+const azmCookRecipes=[
+ {match:/شكشوكة|shakshuka/i,video:'3AC8thsvwW4',season:['كمّون ٠٫٥ غ + بابريكا ٠٫٥ غ','Cumin 0.5 g + paprika 0.5 g'],sauce:['صلصة طماطم سادة ٦٠ غ، تُستخدم كأساس إذا كانت ضمن المقادير.','Use 60 g plain tomato sauce as the base when included in the plan.'],tips:['خلّ الصلصة تتسبّك قبل إضافة البيض، وقدّمها ببقدونس إذا كان معتمد.','Reduce the sauce before adding the eggs. Finish with parsley if approved.']},
+ {match:/سلمون|salmon/i,video:'2uYoqclu6so',season:['شبت ١ غ + فلفل أسود ٠٫٣ غ','Dill 1 g + black pepper 0.3 g'],sauce:['عصير ليمون ٨ غ + ماء ١٥ غ، يُضاف بعد الخَبز.','Lemon juice 8 g + water 15 g. Spoon over after baking.'],tips:['وحد سماكة القطع. ارفع السمك عند وصول وسطه إلى ٦٣°م وقدّمه مع شبت أو شرائح ليمون من الحصة.','Use evenly thick portions. Remove at 63°C in the centre and plate with dill or lemon from the portion.']},
+ {match:/صدر دجاج|صدر دياي|chicken breast/i,video:'biRahK-Hf6w',season:['بابريكا ١ غ + ثوم بودرة ٠٫٥ غ + فلفل أسود ٠٫٣ غ','Paprika 1 g + garlic powder 0.5 g + black pepper 0.3 g'],sauce:['روب سادة ٣٠ غ + ليمون ٨ غ. إذا معتمد، حضّره منفصل عن أي تتبيلة لامست الدياي النيّئ.','Plain yogurt 30 g + lemon juice 8 g. If approved, prepare separately from any marinade that touched raw chicken.'],tips:['سوّ السماكة واستخدم ميزان حرارة. شيّك إن وسط الدياي وصل ٧٤°م، وبعدها ريّحه قبل التقطيع وقدّم الصوص على الجنب.','Even out the thickness and use a thermometer. Cook the centre to 74°C, rest before slicing, and serve the sauce on the side.']},
+ {match:/برجر لحم|beef burger|kofta|كفتة/i,season:['بابريكا ٠٫٧ غ + كمون ٠٫٥ غ + فلفل أسود ٠٫٣ غ','Paprika 0.7 g + cumin 0.5 g + black pepper 0.3 g'],sauce:['صلصة طماطم سادة ٣٠ غ + عصير ليمون ٥ غ إذا كانت ضمن الحصة.','Plain tomato sauce 30 g + lemon juice 5 g if allowed in the portion.'],tips:['شكّل اللحم برفق، لا تضغطه أثناء الشوي، وتأكد إن وسط اللحم المفروم وصل ٧١°م. قدّم الخضار منفصلة عشان تبقى مقرمشة.','Shape gently and avoid pressing the patty. Check that ground meat reaches 71°C. Keep vegetables separate so they stay crisp.']},
+ {match:/ستيك|steak/i,season:['فلفل أسود ٠٫٥ غ + بابريكا ٠٫٥ غ','Black pepper 0.5 g + paprika 0.5 g'],sauce:['مرق غير مملّح ٣٠ غ من المكونات المعتمدة، مع عصارة المقلاة.','Unsalted stock 30 g from approved ingredients, mixed with the pan juices.'],tips:['نشّف السطح قبل التحمير. خلّ الستيك يرتاح قبل التقطيع، ووزّع العصارة فوق الشرائح عند التقديم.','Pat the surface dry before searing. Rest before slicing and spoon the pan juices over the slices.']}
+];
+function azmCookVideoUrl(raw){
+ try{
+  const url=new URL(raw);
+  if(url.protocol!=='https:')return '';
+  const id=url.hostname==='youtu.be'?url.pathname.slice(1):['youtube.com','www.youtube.com','m.youtube.com'].includes(url.hostname)&&url.pathname==='/watch'?url.searchParams.get('v'):'';
+  return /^[A-Za-z0-9_-]{11}$/.test(id||'')?'https://www.youtube.com/watch?v='+id:'';
+ }catch{return '';}
+}
+function azmCookMeal(weekKey,index,mealIndex,meal,swaps){
+ const title=azmMealText(meal,'title');
+ const rawDetail=String(azmMealText(meal,'detail')||'');
+ const prep=rawDetail.split(/\|\s*(?:التحضير|Preparation)\s*:/i)[1]?.trim();
+ const date=addDate(weekKey,index);
+ const parts=parseMealIngredients(meal).map((ingredient,i)=>{
+  const swap=swaps?.[swapKey(date,mealIndex,i)], food=swap&&azmFoods[swap.catalogId];
+  return {name:tr(food?azmFoodName(food):swap?.name||ingredient.name),grams:swap?.amount??ingredient.amount};
+ });
+ const savedIngredients=rawDetail.split(/\|\s*(?:التحضير|Preparation)\s*:/i)[0].trim();
+ const hasSwap=parts.some((_,i)=>swaps?.[swapKey(date,mealIndex,i)]);
+ const guide=azmCookRecipes.find(item=>item.match.test(title))||azmCookRecipes.find(item=>item.match.test(parts.map(p=>p.name).join(' ')));
+ const pick=appLanguage==='en'?1:0;
+ const notes=meal.kitchen||{},video=azmCookVideoUrl(notes.video)||(guide?.video?'https://www.youtube.com/watch?v='+guide.video:'');
+ const content=`<h4>${azmCookCopy('مقادير الحصة المعتمدة','Approved portions')}</h4>
+ ${parts.length?`<ul>${parts.map(p=>`<li>${safe(p.name)} · ${fmt(p.grams)} ${tr('غ')}</li>`).join('')}</ul>`:''}
+ ${!hasSwap&&savedIngredients?`<p class="hint">${safe(savedIngredients)}</p>`:''}
+ <h4>${azmCookCopy('طريقة التحضير','Preparation')}</h4><p>${safe(prep||azmCookCopy('راجع ملاحظات طبخ اليوم أدناه.','See the day’s cooking notes below.'))}</p>
+ ${guide||notes.season||notes.sauce||notes.finish?`<div class="card"><h4>${azmCookCopy('البهارات والصوص وطريقة التقديم','Seasoning, sauce and plating')}</h4>
+ ${notes.season||guide?`<p><strong>${azmCookCopy('البهارات','Seasoning')}</strong> · ${safe(notes.season||guide.season[pick])}</p>`:''}
+ ${notes.sauce||guide?`<p><strong>${azmCookCopy('الصوص','Sauce')}</strong> · ${safe(notes.sauce||guide.sauce[pick])}</p>`:''}
+ ${notes.finish||guide?`<p><strong>${azmCookCopy('الجوسي والتقديم','Juiciness and plating')}</strong> · ${safe(notes.finish||guide.tips[pick])}</p>`:''}
+ <p class="hint">${azmCookCopy('الكميات المقترحة لكل حصة. طبّق الإضافات فقط إذا كانت ضمن الحصة وتناسب الحساسية الغذائية.','Suggested quantities are per serving. Only use additions approved for the portion and suitable for the subscriber’s allergies.')}</p>
+ </div>`:''}
+ ${video?`<p><a class="button secondary" href="${safe(video)}" target="_blank" rel="noopener noreferrer">${azmCookCopy(notes.video?'شاهد فيديو الوصفة':'شاهد فيديو يوضح الطريقة',notes.video?'Watch recipe video':'Watch a technique video')}</a></p>`:`<p class="hint">${azmCookCopy('فيديو الوصفة غير مضاف.','No recipe video has been added.')}</p>`}`;
+
+ return azmCookCard(safe(title),content);
+}
+function azmCookWeek(entry){
+ if(!entry)return '';
+ const week=entry.plan,key=entry.week_key;
+ return weekNames.map((name,index)=>{
+  const day=week.days?.[azmSourceIndex(week,index)];
+  const open=azmIsOpen(week,index);
+  const content=open?`<p>${azmCookCopy('يوم مفتوح · ما فيه تحضير','Open day · No preparation')}</p>`:
+   (day?.meals||[]).map((meal,i)=>azmCookMeal(key,index,i,meal,entry.swaps)).join('')+
+   (day?.recipe?azmCookCard(azmCookCopy('ملاحظات طبخ اليوم','Cooking notes'),`<p style="white-space:pre-wrap">${safe(day.recipe)}</p>`):'');
+  return azmCookCard(safe(tr(name))+' · '+safe(addDate(key,index)),content,false);
+ }).join('');
+}
+function azmCookPortal(){
+ const panel=azmCookState(),selected=panel.subscribers.find(s=>s.subscriber_id===panel.selected);
+ const row=panel.weeks.find(w=>w.week_key===panel.weekKey);
+ const name=azmCookCopy('لوحة الطباخ','Kitchen dashboard');
+ return `<section class="azm-food-page">${azmFoodPageStyles}<div class="card">
+ <h2>${name}</h2><div class="flex"><button type="button" class="button secondary" onclick="azmCloseCookPortal()">${azmCookCopy('رجوع للغذاء','Back to food')}</button><button type="button" class="button secondary" onclick="azmCookReload()">${azmCookCopy('تحديث الجداول','Refresh plans')}</button></div>
+ ${panel.loading?`<p role="status">${azmCookCopy('جاري تحميل المشتركين…','Loading subscribers…')}</p>`:panel.error?`<p role="status">${azmCookCopy('تعذّر تحميل لوحة الطباخ. جرّب التحديث.','Could not load the kitchen dashboard. Try refreshing.')}</p>`:`
+ <h3>${azmCookCopy('المشتركين','Subscribers')}</h3>
+ ${panel.subscribers.length?`<div class="flex">${panel.subscribers.map(s=>`<button type="button" class="button ${s.subscriber_id===panel.selected?'':'secondary'}" aria-pressed="${s.subscriber_id===panel.selected}" data-subscriber="${safe(s.subscriber_id)}" onclick="azmCookChoose(this.dataset.subscriber)">${safe(s.subscriber_label)}</button>`).join('')}</div>`:`<p>${azmCookCopy('المشتركين اللي يربطون حسابك تظهر أزرارهم هني.','Subscribers who link your account will appear here.')}</p>`}
+ ${selected?`<h3>${safe(selected.subscriber_label)}</h3>${panel.loadingWeek?`<p role="status">${azmCookCopy('جاري تحميل الجدول…','Loading the weekly plan…')}</p>`:panel.weekError?`<p>${azmCookCopy('تعذّر تحميل الجدول.','Could not load the weekly plan.')}</p>`:panel.weeks.length?`
+ <label class="field">${azmCookCopy('الأسبوع المعتمد','Approved week')}<select onchange="azmCookState().weekKey=this.value;render()">${panel.weeks.map(w=>`<option value="${safe(w.week_key)}"${w.week_key===panel.weekKey?' selected':''}>${safe(w.week_key)} – ${safe(addDate(w.week_key,6))}</option>`).join('')}</select></label>
+ ${azmCookWeek(row)}`:`<p>${azmCookCopy('ما فيه جدول معتمد لهالمشترك.','This subscriber has no approved weekly plan.')}</p>`}`:''}
+ `}</div>
+ ${azmCookCard(azmCookCopy('رمز حسابي للطباخ','My cook account code'),`<p>${azmCookCopy('إذا أنت الطباخ، عط المشترك هالرمز عشان يربط جدوله بحسابك.','If you’re the cook, give the subscriber this code so they can link their plans to your account.')}</p><input readonly value="${safe(accountId)}" aria-label="Cook account code"><div><button type="button" class="button secondary" onclick="azmCopyCookCode(this)">${azmCookCopy('نسخ الرمز','Copy code')}</button><span role="status"></span></div>`)}
+ ${azmCookCard(azmCookCopy('ربط طباخ بجدولي','Link a cook to my plans'),`<p>${azmCookCopy('الطباخ يشوف أسابيعك المعتمدة للطبخ. تقدر تلغي الربط من هني.','The cook can view your approved weekly meal plans. You can remove access here.')}</p>
+ <form class="formGrid" onsubmit="azmCookLink(event)"><label class="field">${azmCookCopy('رمز حساب الطباخ','Cook account code')}<input name="cookCode" dir="ltr" maxlength="36" required></label><label class="field">${azmCookCopy('اسمك اللي يطلع للطباخ','Your name as shown to the cook')}<input name="subscriberLabel" maxlength="80" required></label><button type="submit" class="button">${azmCookCopy('اربط الطباخ','Link cook')}</button><p role="status" class="hint"></p></form>
+ ${panel.links.map(link=>`<div class="flex"><span>${safe(link.subscriber_label)} · <bdi>${safe(link.cook_id.slice(0,8))}</bdi></span><button type="button" class="button ghost" data-cook-id="${safe(link.cook_id)}" onclick="azmCookUnlink(this)">${azmCookCopy('إلغاء الربط','Remove access')}</button></div>`).join('')}`)}
+ </section>`;
+}
+
 function foodPageContent(){const keys=Object.keys(state.mealWeeks||{}).sort();if(!keys.length)return azmInstallGuide(true)+azmGeneratorCard()+'<div class="card"><button class="button secondary" onclick="createFirstMealWeek()">إنشاء مسودة يدوية</button></div>';if(!getMealWeek(selectedWeek)){selectedWeek=keys.at(-1);selectedMealDate=selectedWeek;}const w=getMealWeek(selectedWeek),index=Math.round((new Date(selectedMealDate+'T12:00:00Z')-new Date(selectedWeek+'T12:00:00Z'))/86400000);const next=addDate(weekStart(dateNow()),7);
 return `${azmGeneratorCard()}${azmInstallGuide()}<details class="card" open><summary>جدول الأكل الأسبوعي</summary><p class="subtle">الأسبوع من الأحد إلى السبت.</p><div class="field"><label for="mealWeek">الأسبوع</label><select id="mealWeek" onchange="chooseMealWeek(this.value)">${keys.map(k=>`<option value="${k}" ${k===selectedWeek?'selected':''}>${k} إلى ${addDate(k,6)} · ${getMealWeek(k).status==='approved'?'معتمد':'مسودة'}</option>`).join('')}</select></div><p class="tag">${w.status==='approved'?'معتمد':'مسودة للمراجعة؛ لا تُرسل للطباخ بعد'}</p><div class="daytabs">${weekNames.map((name,i)=>`<button class="${index===i?'active':''}" onclick="selectedMealDate='${addDate(selectedWeek,i)}';render()">${name}<br>${addDate(selectedWeek,i)}${azmIsOpen(w,i)?' ★':''}</button>`).join('')}</div><h3 style="margin-top:20px">${dateLabel(selectedMealDate)}</h3>${datedMealRows(selectedWeek,index,true,true)}${Array.isArray(w.openDays)?`<p class="hint">الأيام المفتوحة: ${safe(azmOpenDays(w).map(i=>weekNames[i]).join('، ')||'ما فيه')}</p>${azmDayFuelNote(w,index)}`:`<div class="field"><label for="weekOpen">اليوم المفتوح</label><select id="weekOpen" onchange="changeWeekOpen(Number(this.value))">${weekNames.map((n,i)=>`<option value="${i}" ${azmIsOpen(w,i)?'selected':''}>${n}</option>`).join('')}</select></div>`}${azmDailyCooking(w,index,selectedWeek)}<details style="margin-top:15px"><summary>دليل الطبخ والتتبيلات والمرافقات</summary><p style="white-space:pre-wrap">${safe(kitchenGuide)}</p></details><p class="notice">اتبع حالة الوزن المكتوبة بجانب المكوّن. الأرز والبطاطا بعد الطبخ، واللحوم والدجاج دون عظم. البيض والتمر بالعدد كما اعتمدتهما؛ أوزانهما التقريبية في ملف الطباخ. أوقات الطبخ تقديرية وليست ضماناً للسلامة.</p><div class="flex" style="margin-top:16px">${w.status!=='approved'?'<button class="button" onclick="approveMealWeek()">اعتماد هذا الأسبوع</button>':''}<button type="button" class="button ghost" onclick="deleteSelectedMealWeek()">${w.status==='approved'?'مسح جدول الغذاء':'مسح المسودة'}</button></div></details><details class="card"><summary>رسالة الطباخ</summary>${w.status==='approved'?`<p style="white-space:pre-wrap">${safe(datedChefMessage())}</p><button type="button" class="button" onclick="printChefGuide()">طباعة / حفظ PDF للطباخ</button><a class="button secondary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(datedChefMessage())}">فتح واتساب برسالة جاهزة</a>`:'<p>راجع المسودة واعتمدها لتجهيز رسالة الطباخ.</p>'}<p class="hint">الإرسال من واتساب بيدك، ولا يحدث تلقائياً.</p></details>`;}
 function azmMealText(record,key){
@@ -156,7 +309,12 @@ function mealEditor(w,index,mi=null,key=selectedWeek){
  <p class="hint" data-meal-translation-status aria-live="polite"></p>
  ${meal?azmEnglishMealField(meal,'title','title'+mi,'Meal name',240)+azmEnglishMealField(meal,'detail','detail'+mi,'Ingredients, quantities and instructions',4000):azmEnglishMealField(day,'recipe','recipe','Cooking notes',8000)}
  </section><details><summary>Original recipe</summary>${originals}</details>`:originals}
- <button class="button secondary">${appLanguage==='en'?'Save meal edits':'حفظ كمسودة للمراجعة'}</button>
+ ${meal?azmCookCard(azmCookCopy('تعليمات الطباخ والفيديو','Kitchen instructions and video'),`<label class="field">${azmCookCopy('مقادير البهارات بالغرام','Seasoning amounts in grams')}<textarea name="kitchenSeason${mi}" maxlength="500">${safe(meal.kitchen?.season||'')}</textarea></label>
+ <label class="field">${azmCookCopy('مقادير الصوص وطريقته','Sauce quantities and method')}<textarea name="kitchenSauce${mi}" maxlength="500">${safe(meal.kitchen?.sauce||'')}</textarea></label>
+ <label class="field">${azmCookCopy('طريقة الحفاظ على العصارة والتقديم','Juiciness and plating notes')}<textarea name="kitchenFinish${mi}" maxlength="500">${safe(meal.kitchen?.finish||'')}</textarea></label>
+ <label class="field">${azmCookCopy('رابط فيديو الوصفة على يوتيوب','YouTube recipe video link')}<input name="kitchenVideo${mi}" type="url" maxlength="500" value="${safe(meal.kitchen?.video||'')}"></label>
+ <p class="hint" data-kitchen-save-status role="status"></p>`):''}
+ <button class="button secondary">${appLanguage==='en'?'Save meal edits':'حفظ تعديلات الوجبة'}</button>
  </form>`;
 }
 async function translateAzmMealForm(button){
@@ -190,6 +348,12 @@ async function saveMealEdits(e,index,key=selectedWeek){
  const form=e.target,f=new FormData(form),w=getMealWeek(key),day=w?.days[azmSourceIndex(w,index)];
  if(!day||azmIsOpen(w,index))return;
  if(form.dataset.saving)return;
+ for(const [name,value] of f){
+  if(name.startsWith('kitchenVideo')&&String(value).trim()&&!azmCookVideoUrl(String(value).trim())){
+   form.querySelector('[data-kitchen-save-status]').textContent=azmCookCopy('استخدم رابط فيديو يوتيوب صالح.','Enter a valid YouTube video URL.');
+   form.elements[name].focus();return;
+  }
+ }
  const fields=[...form.querySelectorAll('[data-english-for]')];
  for(const field of fields){
   const name=field.dataset.englishFor,original=String(f.get(name)??'').trim(),english=field.value.trim();
@@ -216,6 +380,10 @@ async function saveMealEdits(e,index,key=selectedWeek){
   const updated=detail===m.detail?{...m,title}:{title,detail,english:m.english};
   saveTranslation(updated,'title','title'+i);
   saveTranslation(updated,'detail','detail'+i);
+  if(f.has('kitchenVideo'+i))updated.kitchen={
+   season:String(f.get('kitchenSeason'+i)||'').trim(),sauce:String(f.get('kitchenSauce'+i)||'').trim(),
+   finish:String(f.get('kitchenFinish'+i)||'').trim(),video:azmCookVideoUrl(String(f.get('kitchenVideo'+i)||'').trim())
+  };
   return updated;
  });
  day.recipe=sourceRecipe;
@@ -250,6 +418,7 @@ function dashboard(){
  <details class="card"><summary><strong>تمرين اليوم</strong></summary><p>${status==='trained'?'تمرنت':status==='rest'?'راحة':'لم يُسجّل'}</p><button type="button" class="button" onclick="go('training')">سجّل التمرين أو الراحة</button></details>
  <details class="card"><summary><strong>${en?'Weight and nutrition goals':'الوزن وأهداف التغذية'}</strong></summary><div class="grid">${cardMetric('آخر وزن',currentWeight?fmt(currentWeight.weight):'—','كجم',currentWeight?.date||'')}${cardMetric('الوزن المستهدف',state.profile.goalWeight?fmt(state.profile.goalWeight):'—','كجم','')}${cardMetric('هدف البروتين',state.profile.protein?fmt(state.profile.protein):'—','غ','هدف تخطيطي')}</div></details>
  <details class="card"><summary><strong>تطور الوزن</strong></summary>${chart()}</details>
+ <div>${azmCookEntry()}</div>
  ${azmInstallGuide(!Object.keys(state.mealWeeks||{}).length)}
  </section>`;
 }
