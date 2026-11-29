@@ -11,23 +11,60 @@ function azmIsOpen(w,index){return azmOpenDays(w).includes(index);}
 function azmSourceIndex(w,index){return !Array.isArray(w.openDays)&&index===6&&Number.isInteger(w.open)&&w.open!==6?w.open:index;}
 function datedMeals(key,index){const w=getMealWeek(key);if(!w||azmIsOpen(w,index))return [];return w.days[azmSourceIndex(w,index)]?.meals||[];}
 function mealIngredientKind(text){const t=text.trim();if(t.includes('بياض'))return 'eggwhite';if(t.includes('بيض'))return 'egg';if(t.includes('فيتا'))return 'feta';if(t.includes('خبز'))return 'bread';if(t.includes('فراولة'))return 'strawberry';if(t.includes('دجاج')||t.includes('جوجه'))return t.includes('شيش')?'chickenkebab':'chicken';if(t.includes('أرز')||t.includes('رز')||t.includes('عيش'))return 'rice';if(t.includes('سلطة'))return 'salad';if(t.includes('زيت'))return 'oliveoil';if(t.includes('روب')||t.includes('زبادي'))return 'yogurt';if(t.includes('موز'))return 'banana';if(t.includes('تمر'))return 'dates';if(t.includes('لحم موزات'))return 'lamb';if(t.includes('لحم')||t.includes('كباب'))return 'beef';if(t.includes('بطاط'))return 'potato';if(t.includes('بروكلي')||t.includes('خضار'))return 'vegetables';if(t.includes('لبنة'))return 'labneh';if(t.includes('خيار وطماطم'))return 'cucumbertomato';if(t.includes('طماطم وفلفل'))return 'pepper';if(t.includes('طماطم'))return 'tomato';if(t.includes('تفاح'))return 'apple';if(t.includes('لوز'))return 'almonds';if(t.includes('سمك')||t.includes('هامور'))return 'whitefish';if(t.includes('زرشك')||t.includes('زرشک'))return 'barberry';if(t.includes('جبن قريش'))return 'cottage';if(t.includes('دقوس'))return 'daqoos';if(t.includes('جوز'))return 'walnuts';if(t.includes('جبن قليل'))return 'lowfatcheese';if(t.includes('فطر'))return 'mushrooms';if(t.includes('كوسا'))return 'zucchini';if(t.includes('حمص'))return 'hummus';if(t.includes('روبيان'))return 'shrimp';if(t.includes('سلمون'))return 'salmon';return 'vegetables';}
-function parseMealIngredients(meal){if(Array.isArray(meal.parts)&&meal.parts.every(id=>azmFoods[id]))return meal.parts.map((id,i)=>{const food=azmFoods[id];const name=azmFoodName(food);return {id:String(i),kind:food.group,name,amount:meal.amounts?.[i]??food.grams,food:{ar:name,en:name,kcal:food.kcal}};});return String(meal.detail||'').trim().split(/\s*\|\s*التحضير\s*:/)[0].split(/\s*\+\s*/).filter(part=>part.trim()).map((part,i)=>{let m=part.match(/(\d+(?:\.\d+)?)\s*غ\s*(.*)/),amount,name;if(m){amount=Number(m[1]);name=m[2].replace(/[.،؛]$/,'').trim();}else{const c=part.match(/(\d+)\s*(.*)/);name=(c?c[2]:part).replace(/[.،؛]$/,'').trim();const k=mealIngredientKind(name);amount=c?Number(c[1])*(k==='egg'?50:k==='banana'?100:k==='apple'?150:8):k==='egg'&&/بيضت[اي]ن/.test(name)?100:k==='dates'?16:k==='banana'?100:k==='apple'?150:100;}const kind=mealIngredientKind(name);return {id:String(i),kind,name,amount,food:mealFoodFor(name,kind)};});}
+function parseMealIngredients(meal){if(Array.isArray(meal.parts)&&meal.parts.every(id=>azmFoods[id]))return meal.parts.map((id,i)=>{const food=azmFoods[id];const name=azmFoodName(food);return {id:String(i),catalogId:id,kind:food.group,name,amount:meal.amounts?.[i]??food.grams,food:{ar:name,en:name,kcal:food.kcal}};});return String(meal.detail||'').trim().split(/\s*\|\s*التحضير\s*:/)[0].split(/\s*\+\s*/).filter(part=>part.trim()).map((part,i)=>{let m=part.match(/(\d+(?:\.\d+)?)\s*غ\s*(.*)/),amount,name;if(m){amount=Number(m[1]);name=m[2].replace(/[.،؛]$/,'').trim();}else{const c=part.match(/(\d+)\s*(.*)/);name=(c?c[2]:part).replace(/[.،؛]$/,'').trim();const k=mealIngredientKind(name);amount=c?Number(c[1])*(k==='egg'?50:k==='banana'?100:k==='apple'?150:8):k==='egg'&&/بيضت[اي]ن/.test(name)?100:k==='dates'?16:k==='banana'?100:k==='apple'?150:100;}const kind=mealIngredientKind(name);const exact=Object.values(azmFoods).find(food=>food.name===name);
+return {id:String(i),kind,name,amount,food:exact?{ar:name,en:tr(name),kcal:exact.kcal}:mealFoodFor(name,kind)};});}
 function swapKey(date,mi,ii){return `${date}-${mi}-${ii}`;}
 function mealRowsCalories(date,mi,meal,editable=true){
- const rows=parseMealIngredients(meal).map((x,ii)=>{const sw=state.mealSwaps?.[swapKey(date,mi,ii)],name=sw?.name||(appLanguage==='en'?x.food.en:x.food.ar),amount=sw?.amount??x.amount,kcal100=sw?.kcal100??x.food.kcal,kcal=Math.round(amount*kcal100/100);return {name,amount,kcal100,kcal,ii,original:x};});
+ const rows=parseMealIngredients(meal).map((x,ii)=>{const sw=state.mealSwaps?.[swapKey(date,mi,ii)],name=sw?.catalogId&&azmFoods[sw.catalogId]?tr(azmFoodName(azmFoods[sw.catalogId])):sw?.name||tr(x.name),amount=sw?.amount??x.amount,kcal100=sw?.kcal100??x.food.kcal,kcal=Math.round(amount*kcal100/100);return {name,amount,kcal100,kcal,ii,original:x};});
  const total=rows.reduce((a,x)=>a+x.kcal,0);
  const lines=rows.map(x=>{
   let editor='';
-  if(editable)editor=`<details class="swap-box"><summary>${tr('بدّل هذا المكوّن')}</summary><form onsubmit="saveMealSwap(event,'${date}',${mi},${x.ii})"><p class="hint">${tr('اختر بديلاً أو أدخل اقتراحك وسعراته من الملصق. يحسب التطبيق كمية تقارب سعرات المكوّن الحالي.')}</p><div class="swap-fields"><label>${tr('بديل مقترح')}<select name="food" onchange="suggestMealSwap(this,${x.kcal})"><option value="">${tr('اختر مكوّناً')}</option>${mealSwapOptions.map(k=>`<option value="${k}">${safe(appLanguage==='en'?mealFoodLibrary[k].en:mealFoodLibrary[k].ar)} · ${mealFoodLibrary[k].kcal} ${appLanguage==='en'?'kcal/100g':'سعرة/100 غ'}</option>`).join('')}</select></label><label>${tr('أو مكوّنك')}<input name="customName" placeholder="${tr('اسم المكوّن المقترح')}"></label><label>${tr('سعرة لكل 100 غ')}<input name="customKcal" type="number" min="1" max="900" step="1" placeholder="${x.original.food.kcal}" oninput="updateSwapAmount(this,${x.kcal})"></label><label>${tr('الكمية البديلة بالغرام')}<input name="amount" type="number" min="1" max="2000" step="1" value="${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))}" oninput="updateSwapCalories(this,${x.kcal})" required></label></div><div class="hint" data-swap-result>${tr('سعرات المكوّن الحالي')}: ${x.kcal} ${tr('سعرة')} → ${tr('كمية مقترحة')} ${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))} ${tr('غ')}</div><button class="button secondary" style="margin-top:9px">${tr('تطبيق البديل')}</button></form></details>`;
+  const alternatives=editable?azmIngredientSwapOptions(x.original):[];
+  if(editable)editor=`<details class="swap-box"><summary>${appLanguage==='en'?'Edit ingredient':'تعديل المكوّن'}</summary><form onsubmit="saveMealSwap(event,'${date}',${mi},${x.ii})"><p class="hint">${tr('اختر بديلاً أو أدخل اقتراحك وسعراته من الملصق. يحسب التطبيق كمية تقارب سعرات المكوّن الحالي.')}</p><div class="swap-fields"><label>${tr('بديل مقترح')}<select name="food" onchange="suggestMealSwap(this,${x.kcal},${x.amount})"><option value="">${tr('اختر مكوّناً')}</option>${alternatives.map(([id,food])=>`<option value="${safe(id)}">${safe(tr(azmFoodName(food)))} · ${food.kcal} ${appLanguage==='en'?'kcal/100g':'سعرة/100 غ'}</option>`).join('')}</select></label><label>${tr('أو مكوّنك')}<input name="customName" placeholder="${tr('اسم المكوّن المقترح')}"></label><label>${tr('سعرة لكل 100 غ')}<input name="customKcal" type="number" min="1" max="900" step="1" placeholder="${x.original.food.kcal}" oninput="updateSwapAmount(this,${x.kcal})"></label><label>${tr('الكمية البديلة بالغرام')}<input name="amount" type="number" min="1" max="2000" step="1" value="${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))}" oninput="updateSwapCalories(this,${x.kcal})" required></label></div><div class="hint" data-swap-result>${tr('سعرات المكوّن الحالي')}: ${x.kcal} ${tr('سعرة')} → ${tr('كمية مقترحة')} ${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))} ${tr('غ')}</div><button class="button secondary" style="margin-top:9px">${tr('تطبيق البديل')}</button></form></details>`;
   return `<div class="ingredient-line"><span>${safe(x.name)} · ${fmt(x.amount)} ${tr('غ')} <small>${fmt(x.kcal100)} ${tr('سعرة لكل 100 غ')}</small></span><b>${fmt(x.kcal)} ${tr('سعرة')}</b></div>${editor}`;
  }).join('');
  return {total,html:`<div class="meal-calories"><b>${tr('مجموع الوجبة')}: ${fmt(total)} ${tr('سعرة')}</b><div class="ingredient-calories">${lines}</div></div>`};
 }
-function datedMealRows(key,index,checks=true){const w=getMealWeek(key),date=addDate(key,index);if(azmIsOpen(w,index))return '<div class="empty">يوم مفتوح</div>';const meals=datedMeals(key,index);const cards=meals.map((m,i)=>{const c=mealRowsCalories(date,i,m,w.status==='approved'&&!m.parts);const edit=w.status==='approved'?azmApprovedDishEditor(key,index,i,m,w):'';return `<div class="meal meal-with-calories"><div><strong>${safe(azmMealText(m,'title'))}</strong><small>${safe(azmMealText(m,'detail'))}</small>${c.html}${edit}</div>${checks&&w.status==='approved'?`<label class="checkline"><input type="checkbox" ${state.mealDone?.[date+'-'+i]?'checked':''} onchange="toggleDatedMeal('${date}',${i},this.checked)">${tr('تم')}</label>`:''}</div>`}).join('');const dayTotal=meals.reduce((a,m,i)=>a+mealRowsCalories(date,i,m,false).total,0);return `${cards}<div class="day-kcal">${tr('مجموع سعرات اليوم')}: <b>${fmt(dayTotal)} ${tr('سعرة تقديرية')}</b></div><p class="hint">${tr('تقديرات عامة لكل 100 غ؛ المنتجات والطبخ والملصق الغذائي قد تغيّر النتيجة.')}</p>`;}
-function suggestMealSwap(select,current){const key=select.value,f=select.form;if(!key)return;const food=mealFoodLibrary[key];f.elements.customName.value=appLanguage==='en'?food.en:food.ar;f.elements.customKcal.value=food.kcal;f.elements.amount.value=Math.max(1,Math.round(current/food.kcal*100));updateSwapCalories(f.elements.amount,current);}
+function datedMealRows(key,index,checks=true){const w=getMealWeek(key),date=addDate(key,index);if(azmIsOpen(w,index))return '<div class="empty">يوم مفتوح</div>';const meals=datedMeals(key,index);const cards=meals.map((m,i)=>{const c=mealRowsCalories(date,i,m,w.status==='approved');return `<div class="meal meal-with-calories"><div><strong>${safe(azmMealText(m,'title'))}</strong><small>${safe(azmMealText(m,'detail'))}</small>${c.html}</div>${checks&&w.status==='approved'?`<label class="checkline"><input type="checkbox" ${state.mealDone?.[date+'-'+i]?'checked':''} onchange="toggleDatedMeal('${date}',${i},this.checked)">${tr('تم')}</label>`:''}</div>`}).join('');const dayTotal=meals.reduce((a,m,i)=>a+mealRowsCalories(date,i,m,false).total,0);return `${cards}<div class="day-kcal">${tr('مجموع سعرات اليوم')}: <b>${fmt(dayTotal)} ${tr('سعرة تقديرية')}</b></div><p class="hint">${tr('تقديرات عامة لكل 100 غ؛ المنتجات والطبخ والملصق الغذائي قد تغيّر النتيجة.')}</p>`;}
+function azmIngredientSwapOptions(ingredient){
+ const foods=Object.entries(azmFoods);
+ const name=ingredient.name.trim().toLowerCase();
+ const lookup=ingredient.catalogId?azmFoods[ingredient.catalogId]:foods.map(([,food])=>food).filter(food=>name.includes(food.name.toLowerCase())||tr(food.name).length>2&&name.includes(tr(food.name).toLowerCase())).sort((a,b)=>b.name.length-a.name.length)[0];
+ const reference={chicken:'صدر دجاج',chickenkebab:'صدر دجاج',beef:'فيليه بقري',lamb:'لحم غنم قليل الدهن',rice:'أرز بسمتي',potato:'بطاطا',bread:'خبز عربي',egg:'بيض كامل',eggwhite:'بيض كامل',feta:'فيتا',yogurt:'روب يوناني سادة',labneh:'لبنة خفيفة',cottage:'جبن قريش',lowfatcheese:'جبن قريش',whitefish:'هامور',salmon:'سلمون',shrimp:'روبيان',salad:'خيار',cucumbertomato:'خيار',tomato:'طماطم',pepper:'فلفل رومي',vegetables:'خيار',zucchini:'كوسا',mushrooms:'فطر',oliveoil:'زيت زيتون',dates:'تمر',banana:'موز',apple:'تفاح',strawberry:'فراولة',almonds:'لوز',walnuts:'جوز',hummus:'حمص حب'};
+ const fallback=reference[ingredient.kind];
+ const groupFood=lookup??(ingredient.kind==='vegetables'&&!/خضار|خس|سلطة|بروكلي|vegetable|lettuce|salad/i.test(name)?null:foods.find(([,food])=>food.name===fallback)?.[1]);
+ if(!groupFood)return [];
+ return foods.filter(([,food])=>food.section===groupFood.section&&food!==lookup&&food.name!==name);
+}
+function suggestMealSwap(select,current,grams){
+ const food=azmFoods[select.value],f=select.form;
+ if(!food)return;
+ f.elements.customName.value=tr(azmFoodName(food));
+ f.elements.customKcal.value=food.kcal;
+ f.elements.amount.value=Math.max(1,Math.min(2000,current>0?Math.round(current/food.kcal*100):grams));
+ updateSwapCalories(f.elements.amount,current);
+}
+
 function updateSwapAmount(input,current){const f=input.form,k=Number(f.elements.customKcal.value);if(k>0)f.elements.amount.value=Math.max(1,Math.round(current/k*100));updateSwapCalories(f.elements.amount,current);}
 function updateSwapCalories(input,current){const f=input.form,n=Number(f.elements.amount.value),k=Number(f.elements.customKcal.value)||0,out=f.querySelector('[data-swap-result]');if(out)out.textContent=`${tr('سعرات البديل')}: ${Math.round(n*k/100)} ${tr('سعرة')} · ${tr('الكمية المقترحة')}: ${n} ${tr('غ')} · ${tr('الهدف')}: ${current} ${tr('سعرة')}`;}
-async function saveMealSwap(e,date,mi,ii){e.preventDefault();const f=new FormData(e.target),kind=String(f.get('food')||''),food=kind?mealFoodLibrary[kind]:null,name=String(f.get('customName')||'').trim()||(food?(appLanguage==='en'?food.en:food.ar):''),kcal100=Number(f.get('customKcal'))||(food?.kcal),amount=Number(f.get('amount'));if(!name||!kcal100||!amount)return;state.mealSwaps||={};state.mealSwaps[swapKey(date,mi,ii)]={name,amount,kcal100};editWeek(weekStart(date)).status='draft';await saveMealState();render();}
+async function saveMealSwap(e,date,mi,ii){
+ e.preventDefault();
+ const form=e.target,f=new FormData(form),id=String(f.get('food')||'');
+ const key=weekStart(date),week=getMealWeek(key);
+ const index=Math.round((Date.parse(date)-Date.parse(key))/86400000);
+ if(week?.status!=='approved')return;
+ const meal=datedMeals(key,index)[mi],ingredient=meal&&parseMealIngredients(meal)[ii];
+ if(!ingredient)return;
+ const selected=id&&azmIngredientSwapOptions(ingredient).some(([candidate])=>candidate===id)?azmFoods[id]:null;
+ const name=String(f.get('customName')||'').trim();
+ const kcal100=Number(f.get('customKcal')),amount=Number(f.get('amount'));
+ if(!name||!Number.isFinite(kcal100)||kcal100<1||kcal100>900||!Number.isFinite(amount)||amount<1||amount>2000)return;
+ const catalogId=selected&&name===tr(azmFoodName(selected))?id:undefined;
+ state.mealSwaps||={};
+ state.mealSwaps[swapKey(date,mi,ii)]={name:catalogId?azmFoodName(selected):name,amount,kcal100,catalogId};
+ await saveMealState();
+ if(form.isConnected)render();
+}
 
 async function saveMealState(){save();const ok=await saveCloudSettings();if(ok===true)render();}
 async function toggleDatedMeal(date,i,value){state.mealDone||={};state.mealDone[date+'-'+i]=value;await saveMealState();}
@@ -1066,75 +1103,6 @@ function azmRecipeSlot(meal){
  if(meal.label==='الفطور')return 'breakfast';
  if(/سناك/.test(meal.label))return 'snack';
  return 'main';
-}
-function azmApprovedMealCategory(meal){
- const prefix=String(meal.label||meal.title||'').split(/\s+[–—-]\s+|:/,1)[0];
- if(/فطور|ريوق|breakfast/i.test(prefix))return 'breakfast';
- if(/سناك|وجبة خفيفة|snack/i.test(prefix))return 'snack';
- if(/حل[ىويات]|dessert/i.test(prefix))return 'dessert';
- return /غدا|عشا|lunch|dinner/i.test(prefix)?'main':'';
-}
-function azmApprovedMealSlots(meal){
- const slot=azmApprovedMealCategory(meal);
- return slot?[slot]:['breakfast','main','snack','dessert'];
-}
-function azmApprovedDishEditor(key,index,mi,meal,week){
- const slots=azmApprovedMealSlots(meal),en=appLanguage==='en';
- const labels=en?{breakfast:'Breakfast',main:'Lunch and dinner',snack:'Snacks',dessert:'Desserts'}:{breakfast:'الريوق',main:'الغدا والعشا',snack:'السناكات',dessert:'الحلويات'};
- const prefs=week.preferences||{},profile=azmSavedFoodPreferences()||{};
- const allergies=Boolean(prefs.allergens?.length||prefs.allergyOther||profile.allergens?.length||profile.allergyOther);
- return `<details class="meal-swap" style="margin-block-start:10px">
- <summary>${en?'Edit dish':'تعديل الطبق'}</summary>
- <form data-approved-dish data-week="${safe(key)}" data-day="${index}" data-meal="${mi}" onsubmit="azmSaveApprovedDish(event)">
- <label class="field">${en?'Choose a replacement dish':'اختَر طبق بديل'}
- <select name="dish" required onchange="azmPreviewApprovedDish(this.form)">
- <option value="">${en?'Choose a dish':'اختَر طبق'}</option>
- ${slots.map(slot=>`<optgroup label="${labels[slot]}">${azmNamedRecipes.map(([category,name],id)=>category===slot&&azmRecipeParts[id]?.every(part=>azmFoods[part])?`<option value="${id}">${safe(tr(name))}</option>`:'').join('')}</optgroup>`).join('')}
- </select></label>
- <div data-dish-preview aria-live="polite"></div>
- ${allergies?`<label class="checkline"><input type="checkbox" name="allergyReviewed" required>${en?'I checked the ingredients for my allergies.':'راجعت مكونات الطبق وتأكدت إنها تناسب الحساسية اللي سجلتها.'}</label>`:''}
- <p class="hint" data-dish-status role="status"></p>
- <button class="button secondary" data-dish-save type="submit" disabled>${en?'Save replacement':'احفظ الطبق البديل'}</button>
- </form></details>`;
-}
-function azmApprovedDishSelection(form){
- const {week:key,day:index,meal:mi}=form.dataset;
- const week=getMealWeek(key),meal=datedMeals(key,Number(index))[Number(mi)];
- const id=form.elements.dish.value;
- if(week?.status!=='approved'||!meal||id===''||!azmApprovedMealSlots(meal).includes(azmNamedRecipes[id]?.[0]))return null;
- const source=azmSourceIndex(week,Number(index)),day=week.days[source];
- const category=azmNamedRecipes[id][0];
- const label=meal.label||({breakfast:'الفطور',main:/عشا|dinner/i.test(meal.title)?'العشاء':'الغداء',snack:'السناك',dessert:'حلى'})[category];
- return {key,week,day,mi:Number(mi),date:addDate(key,Number(index)),replacement:azmKeepMealPortion(meal,azmNamedMeal(label,Number(id)),day)};
-}
-function azmPreviewApprovedDish(form){
- const selection=azmApprovedDishSelection(form);
- const preview=form.querySelector('[data-dish-preview]');
- const review=form.elements.allergyReviewed;
- if(review)review.checked=false;
- form.querySelector('[data-dish-save]').disabled=!selection;
- if(!selection){preview.replaceChildren();return;}
- const meal=selection.replacement;
- preview.innerHTML=`<strong>${safe(azmMealText(meal,'title'))}</strong><p>${safe(azmMealText(meal,'detail'))}</p><small>${fmt(azmMealCalories(meal))} ${tr('سعرة تقديرية')}</small>`;
-}
-async function azmSaveApprovedDish(event){
- event.preventDefault();
- const form=event.currentTarget,button=form.querySelector('[data-dish-save]');
- if(button.disabled||!form.reportValidity())return;
- const selection=azmApprovedDishSelection(form);
- if(!selection)return;
- const {day,mi,date,replacement}=selection;
- const doneKey=date+'-'+mi,swapPrefix=doneKey+'-';
- const swaps=Object.keys(state.mealSwaps||{}).filter(key=>key.startsWith(swapPrefix));
- const en=appLanguage==='en';
- if((swaps.length||state.mealDone?.[doneKey])&&!confirm(en?'Replacing this dish clears its ingredient swaps and completion mark. Continue?':'تبديل الطبق يشيل بدائل مكوناته وعلامة تم لهالطبق. تبي تكمل؟'))return;
- button.disabled=true;
- day.meals[mi]=replacement;
- day.recipe=azmDayDirections(day.meals);
- if(state.mealDone)delete state.mealDone[doneKey];
- for(const key of swaps)delete state.mealSwaps[key];
- try{await saveMealState();if(form.isConnected)render();}
- finally{if(button.isConnected)button.disabled=false;}
 }
 function azmDraftNamedOptions(meal,week){
  const slot=azmRecipeSlot(meal);
