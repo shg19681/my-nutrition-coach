@@ -158,51 +158,27 @@ function azmCookSendCard(week){
  if(!accountId)return '';
  return azmCookCard(azmCookCopy('إرسال للطباخ','Send to cook'),`<form class="formGrid" data-cook-send data-week="${safe(week)}" onsubmit="azmCookSend(event)">
  <label class="field">${azmCookCopy('اسمك اللي يطلع للطباخ','Your name as shown to the cook')}<input name="subscriberName" autocomplete="name" maxlength="80" required></label>
- <label class="field" data-cook-recipient>${azmCookCopy('رمز حساب الطباخ','Cook account code')}<input name="cookCode" dir="ltr" maxlength="36" required></label>
- <p class="hint">${azmCookCopy('بإرسالك، الطباخ يشوف اسمك وإيميل حسابك والجدول المعتمد لهالأسبوع.','Sending shares your name, account email and this approved weekly plan with the cook.')}</p>
+ <p class="hint">${azmCookCopy('بالإرسال تشارك اسمك وإيميل حسابك وجدول هالأسبوع مع المطبخ.','Sending shares your name, account email and this weekly plan with the kitchen.')}</p>
  <button type="submit" class="button">${azmCookCopy('أرسل الجدول','Send weekly plan')}</button><p role="status" class="hint"></p></form>`);
 }
-document.addEventListener('toggle',async event=>{
- const form=event.target.open&&event.target.querySelector?.('form[data-week][data-cook-send]');
- if(!form||form.dataset.loaded)return;
- const owner=accountId;
- const {data,error}=await supabaseClient.from('azm_cook_access').select('cook_id,subscriber_label').order('cook_id');
- if(error||!form.isConnected||owner!==accountId||!data?.length||form.elements.cookCode.value)return;
- form.dataset.loaded='true';
- const recipient=form.querySelector('[data-cook-recipient]');
- recipient.innerHTML=azmCookCopy('حساب الطباخ','Cook account')+'<select name="cookCode" required>'+
- (data.length>1?'<option value="">'+azmCookCopy('اختر حساب الطباخ','Choose a cook')+'</option>':'')+
- data.map(link=>`<option value="${safe(link.cook_id)}">${safe(link.cook_id.slice(0,8))}</option>`).join('')+'</select>';
- if(data.length===1&&!form.elements.subscriberName.value)form.elements.subscriberName.value=data[0].subscriber_label;
-},true);
 async function azmCookSend(event){
  event.preventDefault();
  const form=event.currentTarget,status=form.querySelector('[role=status]'),button=form.querySelector('button[type=submit]');
- const week=form.dataset.week,owner=accountId;
- const name=form.elements.subscriberName.value.trim(),cook=form.elements.cookCode.value.trim().toLowerCase();
- if(!name||cook===owner||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(cook)){
-  status.textContent=azmCookCopy('راجع الاسم ورمز حساب الطباخ.','Check the name and cook account code.');return;
- }
- button.disabled=true;status.textContent=azmCookCopy('جاري الإرسال…','Sending…');
+ const name=form.elements.subscriberName.value.trim(),week=form.dataset.week,owner=accountId;
+ if(!name){status.textContent=azmCookCopy('اكتب اسمك.','Enter your name.');return;}
+ button.disabled=true;
+ status.textContent=azmCookCopy('جاري الإرسال…','Sending…');
  try{
   await saveCloudSettings();
   if(owner!==accountId)return;
-  const {error}=await supabaseClient.rpc('azm_cook_send',{p_week:week,p_cook:cook,p_name:name});
+  const {error}=await supabaseClient.rpc('azm_kitchen_send',{p_week:week,p_name:name});
   if(error)throw error;
-  status.textContent=azmCookCopy('تم إرسال جدولك للطباخ.','Your weekly plan was sent to the cook.');
-  if(!form.isConnected&&owner===accountId){
-   const replacement=document.querySelector('form[data-cook-send][data-week="'+week+'"]');
-   if(replacement){replacement.elements.subscriberName.value=name;replacement.elements.cookCode.value=cook;replacement.closest('details').open=true;replacement.querySelector('[role=status]').textContent=status.textContent;}
-  }
+  status.textContent=azmCookCopy('تم إرسال الجدول للطباخ.','Weekly plan sent to the kitchen.');
  }catch{
-  const message=azmCookCopy('تعذّر الإرسال. تأكد من حفظ الاعتماد ورمز الطباخ وجرّب مرة ثانية.','Could not send. Check that approval is saved and the cook code is correct, then retry.');
-  status.textContent=message;
-  if(!form.isConnected&&owner===accountId){const replacement=document.querySelector('form[data-cook-send][data-week="'+week+'"]');if(replacement){replacement.elements.subscriberName.value=name;replacement.elements.cookCode.value=cook;replacement.closest('details').open=true;replacement.querySelector('[role=status]').textContent=message;}}
+  status.textContent=azmCookCopy('تعذّر الإرسال. تأكد من حفظ الاعتماد وجرّب مرة ثانية.','Could not send. Check that approval is saved and try again.');
  }finally{button.disabled=false;}
 }
-function azmCookEntry(){
- return `<button type="button" class="button secondary" onclick="azmOpenCookPortal()">${azmCookCopy('لوحة الطباخ','Kitchen dashboard')}</button>`;
-}
+function azmCookEntry(){return '';}
 async function azmOpenCookPortal(){
  azmCookOpen=true;
  if(page!=='food')go('food');
