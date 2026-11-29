@@ -55,7 +55,8 @@ function azmCookMeal(weekKey,index,mealIndex,meal,swaps){
  ${notes.finish||guide?`<p><strong>${azmCookCopy('الجوسي والتقديم','Juiciness and plating')}</strong> · ${safe(notes.finish||guide.tips[pick])}</p>`:''}
  <p class="hint">${azmCookCopy('الكميات المقترحة لكل حصة. طبّق الإضافات فقط إذا كانت ضمن الحصة وتناسب الحساسية الغذائية.','Suggested quantities are per serving. Only use additions approved for the portion and suitable for the subscriber’s allergies.')}</p>
  </div>`:''}
- ${video?`<p><a class="button secondary" href="${safe(video)}" target="_blank" rel="noopener noreferrer">${azmCookCopy(notes.video?'شاهد فيديو الوصفة':'شاهد فيديو يوضح الطريقة',notes.video?'Watch recipe video':'Watch a technique video')}</a></p>`:`<p class="hint">${azmCookCopy('فيديو الوصفة غير مضاف.','No recipe video has been added.')}</p>`}`;
+ ${video?`<p><a class="button secondary" href="${safe(video)}" target="_blank" rel="noopener noreferrer">${azmCookCopy(notes.video?'شاهد فيديو الوصفة':'شاهد فيديو يوضح الطريقة',notes.video?'Watch recipe video':'Watch a technique video')}</a></p>`:''}
+ <p><a class="button secondary" href="https://www.youtube.com/results?${safe(new URLSearchParams({search_query:appLanguage==='en'?title+' recipe':title+' طريقة التحضير'}).toString())}" target="_blank" rel="noopener noreferrer">${azmCookCopy('ابحث عن الوصفة في يوتيوب','Find the recipe on YouTube')}</a></p>`;
 
  return azmCookCard(safe(title),content);
 }
