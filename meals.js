@@ -20,8 +20,8 @@ function mealRowsCalories(date,mi,meal,editable=true){
  const lines=rows.map(x=>{
   let editor='';
   const alternatives=editable?azmIngredientSwapOptions(x.original):[];
-  if(editable)editor=`<details class="swap-box"><summary>${appLanguage==='en'?'Edit ingredient':'تعديل المكوّن'}</summary><form onsubmit="saveMealSwap(event,'${date}',${mi},${x.ii})"><p class="hint">${tr('اختر بديلاً أو أدخل اقتراحك وسعراته من الملصق. يحسب التطبيق كمية تقارب سعرات المكوّن الحالي.')}</p><div class="swap-fields"><label>${tr('بديل مقترح')}<select name="food" onchange="suggestMealSwap(this,${x.kcal},${x.amount})"><option value="">${tr('اختر مكوّناً')}</option>${alternatives.map(([id,food])=>`<option value="${safe(id)}">${safe(tr(azmFoodName(food)))} · ${food.kcal} ${appLanguage==='en'?'kcal/100g':'سعرة/100 غ'}</option>`).join('')}</select></label><label>${tr('أو مكوّنك')}<input name="customName" placeholder="${tr('اسم المكوّن المقترح')}"></label><label>${tr('سعرة لكل 100 غ')}<input name="customKcal" type="number" min="1" max="900" step="1" placeholder="${x.original.food.kcal}" oninput="updateSwapAmount(this,${x.kcal})"></label><label>${tr('الكمية البديلة بالغرام')}<input name="amount" type="number" min="1" max="2000" step="1" value="${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))}" oninput="updateSwapCalories(this,${x.kcal})" required></label></div><div class="hint" data-swap-result>${tr('سعرات المكوّن الحالي')}: ${x.kcal} ${tr('سعرة')} → ${tr('كمية مقترحة')} ${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))} ${tr('غ')}</div><button class="button secondary" style="margin-top:9px">${tr('تطبيق البديل')}</button></form></details>`;
-  return `<div class="ingredient-line"><span>${safe(x.name)} · ${fmt(x.amount)} ${tr('غ')} <small>${fmt(x.kcal100)} ${tr('سعرة لكل 100 غ')}</small></span><b>${fmt(x.kcal)} ${tr('سعرة')}</b></div>${editor}`;
+  if(editable)editor=`<details class="swap-box"><summary>${appLanguage==='en'?'Edit':'تعديل'} ${safe(x.name)}</summary><form onsubmit="saveMealSwap(event,'${date}',${mi},${x.ii})"><p class="hint">${tr('اختر بديلاً أو أدخل اقتراحك وسعراته من الملصق. يحسب التطبيق كمية تقارب سعرات المكوّن الحالي.')}</p><div class="swap-fields"><label>${tr('بديل مقترح')}<select name="food" onchange="suggestMealSwap(this,${x.kcal},${x.amount})"><option value="">${tr('اختر مكوّناً')}</option>${alternatives.map(([id,food])=>`<option value="${safe(id)}">${safe(tr(azmFoodName(food)))} · ${food.kcal} ${appLanguage==='en'?'kcal/100g':'سعرة/100 غ'}</option>`).join('')}</select></label><label>${tr('أو مكوّنك')}<input name="customName" placeholder="${tr('اسم المكوّن المقترح')}"></label><label>${tr('سعرة لكل 100 غ')}<input name="customKcal" type="number" min="1" max="900" step="1" placeholder="${x.original.food.kcal}" oninput="updateSwapAmount(this,${x.kcal})"></label><label>${tr('الكمية البديلة بالغرام')}<input name="amount" type="number" min="1" max="2000" step="1" value="${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))}" oninput="updateSwapCalories(this,${x.kcal})" required></label></div><div class="hint" data-swap-result>${tr('سعرات المكوّن الحالي')}: ${x.kcal} ${tr('سعرة')} → ${tr('كمية مقترحة')} ${Math.max(1,Math.round(x.kcal/(x.original.food.kcal||1)*100))} ${tr('غ')}</div><button class="button secondary" style="margin-top:9px">${tr('تطبيق البديل')}</button></form></details>`;
+  return `<div class="ingredient-card"><div class="ingredient-line"><span><strong class="ingredient-name">${safe(x.name)}</strong> · ${fmt(x.amount)} ${tr('غ')} <small>${fmt(x.kcal100)} ${tr('سعرة لكل 100 غ')}</small></span><b>${fmt(x.kcal)} ${tr('سعرة')}</b></div>${editor}</div>`;
  }).join('');
  return {total,html:`<div class="meal-calories"><b>${tr('مجموع الوجبة')}: ${fmt(total)} ${tr('سعرة')}</b><div class="ingredient-calories">${lines}</div></div>`};
 }
@@ -99,6 +99,14 @@ const azmFoodPageStyles=`<style>
 .azm-food-page .azm-meal-toggle>summary>small{white-space:nowrap;color:#365d4d;font-weight:600}
 .azm-food-page .azm-meal-toggle>summary::after{margin-inline-start:0}
 .azm-food-page .azm-meal-content{padding:0 .3rem}
+.azm-food-page .ingredient-card{display:grid;min-width:0;gap:.45rem;margin-block:.55rem;padding:.65rem .75rem;border:1px solid #c3d9cb;border-radius:13px;background:#fbfdfa}
+.azm-food-page .ingredient-card .ingredient-line{gap:.5rem;padding:0;border:0}
+.azm-food-page .ingredient-card .ingredient-line span{min-width:0;overflow-wrap:anywhere}
+.azm-food-page .ingredient-card .ingredient-line b{flex-shrink:0}
+.azm-food-page .ingredient-card .ingredient-name{color:#173e31;font-weight:700}
+.azm-food-page .ingredient-card .swap-box{margin:0;min-width:0}
+.azm-food-page .ingredient-card .swap-box>summary{max-width:100%;overflow-wrap:anywhere}
+.azm-food-page .ingredient-card:has(.swap-box[open]){border-color:#559678;background:#f0f8f2}
 .azm-food-page .swap-box{margin-block:.35rem .7rem}
 .azm-food-page .swap-box>summary{display:inline-flex;width:fit-content;min-height:44px;background:#237150;color:#fff;border-color:#237150;border-radius:10px}
 .azm-food-page .swap-box>summary:hover{background:#195b3f}
