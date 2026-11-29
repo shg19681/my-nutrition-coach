@@ -1,0 +1,229 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>عزم | لوحة الطباخ</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#eff4ef;color:#18372e;font:16px/1.7 system-ui}header{background:#15392e;color:white;padding:14px 5vw}header b{color:#d4ff48}main{max-width:1050px;margin:auto;padding:20px}.grid{display:grid;grid-template-columns:minmax(190px,1fr) minmax(0,2.5fr);gap:14px}aside,article{background:#fff;border:1px solid #d7e3d8;border-radius:18px;padding:18px}button,summary,select,a.button{font:inherit;cursor:pointer;border:1px solid #c7d9cc;border-radius:9px;background:#f0f6f0;color:#15392e;padding:9px 12px;font-weight:700}button[aria-pressed=true]{background:#15392e;color:white}#people{display:grid;gap:8px}#people button{text-align:start}details{margin:10px 0}details> :not(summary){margin-inline:12px}.hint{color:#4a6559}[hidden]{display:none!important}@media(max-width:640px){.grid{grid-template-columns:1fr}}</style>
+<header><b>عزم</b> · المطبخ</header><main><h1>لوحة الطباخ</h1><button id="refresh" type="button">تحديث الجداول</button><p id="status" role="status">جاري التحميل…</p><div id="dashboard" class="grid" hidden><aside><h2>المشتركين</h2><div id="people"></div></aside><article><h2 id="person">اختر مشترك</h2><p id="email"></p><label id="weekLabel" hidden>الأسبوع المعتمد <select id="week"></select></label><div id="meals"></div></article></div></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+const SUPABASE_URL = "https://xitctlzolmylyprzttur.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_NxDgXdO5AnzLl_0hH5MG4g_C4kyDRg_";
+const appLanguage='ar',tr=x=>x,fmt=x=>new Intl.NumberFormat('ar-KW',{maximumFractionDigits:2}).format(x);
+const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function addDate(key,n){const date=new Date(key+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+n);return date.toISOString().slice(0,10);}
+const mealFoodFor=()=>({});
+const weekNames=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function azmOpenDays(w){return Array.isArray(w?.openDays)?w.openDays:Number.isInteger(w?.open)?[w.open]:[];}
+function azmIsOpen(w,index){return azmOpenDays(w).includes(index);}
+function azmSourceIndex(w,index){return !Array.isArray(w.openDays)&&index===6&&Number.isInteger(w.open)&&w.open!==6?w.open:index;}
+const azmCookCopy=(ar,en)=>appLanguage==='en'?en:ar;
+function azmCookCard(title,content,open=false){
+ return `<details class="card"${open?' open':''}><summary><strong>${title}</strong></summary>${content}</details>`;
+}
+const azmCookRecipes=[
+ {match:/شكشوكة|shakshuka/i,video:'3AC8thsvwW4',season:['كمّون ٠٫٥ غ + بابريكا ٠٫٥ غ','Cumin 0.5 g + paprika 0.5 g'],sauce:['صلصة طماطم سادة ٦٠ غ، تُستخدم كأساس إذا كانت ضمن المقادير.','Use 60 g plain tomato sauce as the base when included in the plan.'],tips:['خلّ الصلصة تتسبّك قبل إضافة البيض، وقدّمها ببقدونس إذا كان معتمد.','Reduce the sauce before adding the eggs. Finish with parsley if approved.']},
+ {match:/سلمون|salmon/i,video:'2uYoqclu6so',season:['شبت ١ غ + فلفل أسود ٠٫٣ غ','Dill 1 g + black pepper 0.3 g'],sauce:['عصير ليمون ٨ غ + ماء ١٥ غ، يُضاف بعد الخَبز.','Lemon juice 8 g + water 15 g. Spoon over after baking.'],tips:['وحد سماكة القطع. ارفع السمك عند وصول وسطه إلى ٦٣°م وقدّمه مع شبت أو شرائح ليمون من الحصة.','Use evenly thick portions. Remove at 63°C in the centre and plate with dill or lemon from the portion.']},
+ {match:/صدر دجاج|صدر دياي|chicken breast/i,video:'biRahK-Hf6w',season:['بابريكا ١ غ + ثوم بودرة ٠٫٥ غ + فلفل أسود ٠٫٣ غ','Paprika 1 g + garlic powder 0.5 g + black pepper 0.3 g'],sauce:['روب سادة ٣٠ غ + ليمون ٨ غ. إذا معتمد، حضّره منفصل عن أي تتبيلة لامست الدياي النيّئ.','Plain yogurt 30 g + lemon juice 8 g. If approved, prepare separately from any marinade that touched raw chicken.'],tips:['سوّ السماكة واستخدم ميزان حرارة. شيّك إن وسط الدياي وصل ٧٤°م، وبعدها ريّحه قبل التقطيع وقدّم الصوص على الجنب.','Even out the thickness and use a thermometer. Cook the centre to 74°C, rest before slicing, and serve the sauce on the side.']},
+ {match:/برجر لحم|beef burger|kofta|كفتة/i,season:['بابريكا ٠٫٧ غ + كمون ٠٫٥ غ + فلفل أسود ٠٫٣ غ','Paprika 0.7 g + cumin 0.5 g + black pepper 0.3 g'],sauce:['صلصة طماطم سادة ٣٠ غ + عصير ليمون ٥ غ إذا كانت ضمن الحصة.','Plain tomato sauce 30 g + lemon juice 5 g if allowed in the portion.'],tips:['شكّل اللحم برفق، لا تضغطه أثناء الشوي، وتأكد إن وسط اللحم المفروم وصل ٧١°م. قدّم الخضار منفصلة عشان تبقى مقرمشة.','Shape gently and avoid pressing the patty. Check that ground meat reaches 71°C. Keep vegetables separate so they stay crisp.']},
+ {match:/ستيك|steak/i,season:['فلفل أسود ٠٫٥ غ + بابريكا ٠٫٥ غ','Black pepper 0.5 g + paprika 0.5 g'],sauce:['مرق غير مملّح ٣٠ غ من المكونات المعتمدة، مع عصارة المقلاة.','Unsalted stock 30 g from approved ingredients, mixed with the pan juices.'],tips:['نشّف السطح قبل التحمير. خلّ الستيك يرتاح قبل التقطيع، ووزّع العصارة فوق الشرائح عند التقديم.','Pat the surface dry before searing. Rest before slicing and spoon the pan juices over the slices.']}
+];
+function azmCookVideoUrl(raw){
+ try{
+  const url=new URL(raw);
+  if(url.protocol!=='https:')return '';
+  const id=url.hostname==='youtu.be'?url.pathname.slice(1):['youtube.com','www.youtube.com','m.youtube.com'].includes(url.hostname)&&url.pathname==='/watch'?url.searchParams.get('v'):'';
+  return /^[A-Za-z0-9_-]{11}$/.test(id||'')?'https://www.youtube.com/watch?v='+id:'';
+ }catch{return '';}
+}
+function azmCookMeal(weekKey,index,mealIndex,meal,swaps){
+ const title=azmMealText(meal,'title');
+ const rawDetail=String(azmMealText(meal,'detail')||'');
+ const prep=rawDetail.split(/\|\s*(?:التحضير|Preparation)\s*:/i)[1]?.trim();
+ const date=addDate(weekKey,index);
+ const parts=parseMealIngredients(meal).map((ingredient,i)=>{
+  const swap=swaps?.[swapKey(date,mealIndex,i)], food=swap&&azmFoods[swap.catalogId];
+  return {name:tr(food?azmFoodName(food):swap?.name||ingredient.name),grams:swap?.amount??ingredient.amount};
+ });
+ const savedIngredients=rawDetail.split(/\|\s*(?:التحضير|Preparation)\s*:/i)[0].trim();
+ const hasSwap=parts.some((_,i)=>swaps?.[swapKey(date,mealIndex,i)]);
+ const guide=azmCookRecipes.find(item=>item.match.test(title))||azmCookRecipes.find(item=>item.match.test(parts.map(p=>p.name).join(' ')));
+ const pick=appLanguage==='en'?1:0;
+ const notes=meal.kitchen||{},video=azmCookVideoUrl(notes.video)||(guide?.video?'https://www.youtube.com/watch?v='+guide.video:'');
+ const content=`<h4>${azmCookCopy('مقادير الحصة المعتمدة','Approved portions')}</h4>
+ ${parts.length?`<ul>${parts.map(p=>`<li>${safe(p.name)} · ${fmt(p.grams)} ${tr('غ')}</li>`).join('')}</ul>`:''}
+ ${!hasSwap&&savedIngredients?`<p class="hint">${safe(savedIngredients)}</p>`:''}
+ <h4>${azmCookCopy('طريقة التحضير','Preparation')}</h4><p>${safe(prep||azmCookCopy('راجع ملاحظات طبخ اليوم أدناه.','See the day’s cooking notes below.'))}</p>
+ ${guide||notes.season||notes.sauce||notes.finish?`<div class="card"><h4>${azmCookCopy('البهارات والصوص وطريقة التقديم','Seasoning, sauce and plating')}</h4>
+ ${notes.season||guide?`<p><strong>${azmCookCopy('البهارات','Seasoning')}</strong> · ${safe(notes.season||guide.season[pick])}</p>`:''}
+ ${notes.sauce||guide?`<p><strong>${azmCookCopy('الصوص','Sauce')}</strong> · ${safe(notes.sauce||guide.sauce[pick])}</p>`:''}
+ ${notes.finish||guide?`<p><strong>${azmCookCopy('الجوسي والتقديم','Juiciness and plating')}</strong> · ${safe(notes.finish||guide.tips[pick])}</p>`:''}
+ <p class="hint">${azmCookCopy('الكميات المقترحة لكل حصة. طبّق الإضافات فقط إذا كانت ضمن الحصة وتناسب الحساسية الغذائية.','Suggested quantities are per serving. Only use additions approved for the portion and suitable for the subscriber’s allergies.')}</p>
+ </div>`:''}
+ ${video?`<p><a class="button secondary" href="${safe(video)}" target="_blank" rel="noopener noreferrer">${azmCookCopy(notes.video?'شاهد فيديو الوصفة':'شاهد فيديو يوضح الطريقة',notes.video?'Watch recipe video':'Watch a technique video')}</a></p>`:`<p class="hint">${azmCookCopy('فيديو الوصفة غير مضاف.','No recipe video has been added.')}</p>`}`;
+
+ return azmCookCard(safe(title),content);
+}
+function azmCookWeek(entry){
+ if(!entry)return '';
+ const week=entry.plan,key=entry.week_key;
+ return weekNames.map((name,index)=>{
+  const day=week.days?.[azmSourceIndex(week,index)];
+  const open=azmIsOpen(week,index);
+  const content=open?`<p>${azmCookCopy('يوم مفتوح · ما فيه تحضير','Open day · No preparation')}</p>`:
+   (day?.meals||[]).map((meal,i)=>azmCookMeal(key,index,i,meal,entry.swaps)).join('')+
+   (day?.recipe?azmCookCard(azmCookCopy('ملاحظات طبخ اليوم','Cooking notes'),`<p style="white-space:pre-wrap">${safe(day.recipe)}</p>`):'');
+  return azmCookCard(safe(tr(name))+' · '+safe(addDate(key,index)),content,false);
+ }).join('');
+}
+function azmMealText(record,key){
+ const value=String(record[key]??''),version=record.english?.[key];
+ return appLanguage==='en'&&version?.source===value?version.text:tr(value);
+}
+function swapKey(date,mi,ii){return `${date}-${mi}-${ii}`;}
+function mealIngredientKind(text){const t=text.trim();if(t.includes('بياض'))return 'eggwhite';if(t.includes('بيض'))return 'egg';if(t.includes('فيتا'))return 'feta';if(t.includes('خبز'))return 'bread';if(t.includes('فراولة'))return 'strawberry';if(t.includes('دجاج')||t.includes('جوجه'))return t.includes('شيش')?'chickenkebab':'chicken';if(t.includes('أرز')||t.includes('رز')||t.includes('عيش'))return 'rice';if(t.includes('سلطة'))return 'salad';if(t.includes('زيت'))return 'oliveoil';if(t.includes('روب')||t.includes('زبادي'))return 'yogurt';if(t.includes('موز'))return 'banana';if(t.includes('تمر'))return 'dates';if(t.includes('لحم موزات'))return 'lamb';if(t.includes('لحم')||t.includes('كباب'))return 'beef';if(t.includes('بطاط'))return 'potato';if(t.includes('بروكلي')||t.includes('خضار'))return 'vegetables';if(t.includes('لبنة'))return 'labneh';if(t.includes('خيار وطماطم'))return 'cucumbertomato';if(t.includes('طماطم وفلفل'))return 'pepper';if(t.includes('طماطم'))return 'tomato';if(t.includes('تفاح'))return 'apple';if(t.includes('لوز'))return 'almonds';if(t.includes('سمك')||t.includes('هامور'))return 'whitefish';if(t.includes('زرشك')||t.includes('زرشک'))return 'barberry';if(t.includes('جبن قريش'))return 'cottage';if(t.includes('دقوس'))return 'daqoos';if(t.includes('جوز'))return 'walnuts';if(t.includes('جبن قليل'))return 'lowfatcheese';if(t.includes('فطر'))return 'mushrooms';if(t.includes('كوسا'))return 'zucchini';if(t.includes('حمص'))return 'hummus';if(t.includes('روبيان'))return 'shrimp';if(t.includes('سلمون'))return 'salmon';return 'vegetables';}
+function parseMealIngredients(meal){if(Array.isArray(meal.parts)&&meal.parts.every(id=>azmFoods[id]))return meal.parts.map((id,i)=>{const food=azmFoods[id];const name=azmFoodName(food);return {id:String(i),catalogId:id,kind:food.group,name,amount:meal.amounts?.[i]??food.grams,food:{ar:name,en:name,kcal:food.kcal}};});return String(meal.detail||'').trim().split(/\s*\|\s*التحضير\s*:/)[0].split(/\s*\+\s*/).filter(part=>part.trim()).map((part,i)=>{let m=part.match(/(\d+(?:\.\d+)?)\s*غ\s*(.*)/),amount,name;if(m){amount=Number(m[1]);name=m[2].replace(/[.،؛]$/,'').trim();}else{const c=part.match(/(\d+)\s*(.*)/);name=(c?c[2]:part).replace(/[.،؛]$/,'').trim();const k=mealIngredientKind(name);amount=c?Number(c[1])*(k==='egg'?50:k==='banana'?100:k==='apple'?150:8):k==='egg'&&/بيضت[اي]ن/.test(name)?100:k==='dates'?16:k==='banana'?100:k==='apple'?150:100;}const kind=mealIngredientKind(name);const exact=Object.values(azmFoods).find(food=>food.name===name);
+return {id:String(i),kind,name,amount,food:exact?{ar:name,en:tr(name),kcal:exact.kcal}:mealFoodFor(name,kind)};});}
+const azmFoodSections=[
+ [
+  "دجاج وديك رومي",
+  "protein",
+  "اطبخه حتى يستوي، وزِن الحصة مطبوخة.",
+  "صدر دجاج|165|170,فخذ دجاج منزوع الجلد|179|160,ديك رومي|147|165,دجاج مفروم|189|150,ديك رومي مفروم|203|150"
+ ],
+ [
+  "لحم أحمر",
+  "protein",
+  "اشوِ أو اطبخ اللحم، وزِن الحصة مطبوخة.",
+  "ستيك بقري قليل الدهن|217|150,لحم بقري مفروم قليل الدهن|230|150,لحم عجل|195|155,لحم غنم قليل الدهن|250|140,فيليه بقري|218|150,لحم بقري شرائح|215|150"
+ ],
+ [
+  "سمك",
+  "fish",
+  "اشوِ أو اخبز السمك، وزِنه مطبوخًا ومنزوع العظم.",
+  "هامور|118|180,سلمون|206|160,فيليه القد|105|180,سيباس|124|180,بلطي|128|180,تونة طازجة|184|160,ماكريل|262|145,شعم|128|175,زبيدي|155|160"
+ ],
+ [
+  "مأكولات بحرية",
+  "seafood",
+  "اطبخ المأكولات البحرية وزِن الحصة مطبوخة وصافية.",
+  "روبيان|99|180,حبار|158|150,أخطبوط|164|150,كابوريا|97|165,محار إسكالوب|111|165"
+ ],
+ [
+  "بيض",
+  "egg",
+  "اطبخ البيض وقدّمه مستويًا.",
+  "بيض كامل|155|100,بياض بيض|52|180,بيض سمان|158|85"
+ ],
+ [
+  "بقول وبروتين نباتي",
+  "plant",
+  "اطبخ البقول أو حضّرها حسب العبوة، وزِن الحصة الجاهزة.",
+  "عدس|116|170,حمص حب|164|150,فاصوليا حمراء|127|170,فاصوليا بيضاء|139|160,فول|110|165,لوبيا|116|170,إدامامي|122|155,توفو صلب|144|150,بازلاء|84|165,فاصوليا سوداء|132|160"
+ ],
+ [
+  "ألبان وبدائل",
+  "dairy",
+  "قدّم الحصة باردة حسب نوع المنتج.",
+  "روب يوناني سادة|73|185,روب قليل الدسم|63|185,جبن قريش|98|140,لبنة خفيفة|120|60,فيتا|265|40,حلوم|320|45,حليب قليل الدسم|46|200,لبن قليل الدسم|43|200,روب صويا سادة|50|180,موزاريلا|254|50,كفير سادة|52|180"
+ ],
+ [
+  "أرز وحبوب وبطاط",
+  "starch",
+  "اسلق أو اخبز حسب النوع، وزِن الحصة بعد الطبخ.",
+  "أرز بسمتي|130|150,أرز بني|123|145,أرز قصير الحبة|130|145,برغل|83|160,كينوا|120|145,بطاطا|87|175,بطاطا حلوة|90|170,معكرونة|157|135,معكرونة قمح كامل|149|135,كسكس|112|150,جريش قمح|111|150,شعير|123|145,نودلز أرز|109|150"
+ ],
+ [
+  "خبز وحبوب فطور",
+  "bread",
+  "زن الحصة كما تُقدَّم، والشوفان يُوزن جافًا.",
+  "خبز عربي|275|55,خبز أسمر|247|55,ساور دو|249|55,خبز تورتيلا|312|50,توست حبوب كاملة|252|50,شوفان جاف|389|45,كراكر حبوب كاملة|430|30,رقائق أرز|387|30"
+ ],
+ [
+  "خضار",
+  "veg",
+  "اغسل الخضار؛ قدّم المناسب منها طازجًا أو اطبخه حسب نوعه.",
+  "خيار|15|120,طماطم|18|120,خس|15|100,جرجير|25|95,بروكلي|34|150,كوسا|17|150,جزر|41|120,فلفل رومي|31|120,خضار ورقية|23|100,سبانخ|23|100,فطر|22|120,زهرة|25|150,باذنجان|25|150,ملفوف|25|130,فاصوليا خضراء|31|140,بامية|33|135,قرع|26|145,شمندر|43|130,هليون|20|120,بصل|40|35"
+ ],
+ [
+  "فواكه",
+  "fruit",
+  "اغسل الفاكهة وقدّمها بوزن الجزء الصالح للأكل.",
+  "تفاح|52|150,موز|89|100,فراولة|32|150,تمر|282|25,برتقال|47|150,كمثرى|57|150,عنب|69|130,توت|57|120,كيوي|61|120,بطيخ|30|180,مانجو|60|140,رمان|83|115,خوخ|39|150,أناناس|50|140,يوسفي|53|145,تين طازج|74|100"
+ ],
+ [
+  "مكسرات وبذور",
+  "nuts",
+  "زن الحصة وقدّمها دون إضافات.",
+  "لوز|579|20,جوز|654|20,كاجو|553|20,فستق|560|20,بندق|628|20,فول سوداني|567|20,بذور شيا|486|12,بذور كتان|534|12,بذور قرع|559|18,بذور دوار الشمس|584|18"
+ ],
+ [
+  "دهون وصلصات",
+  "fat",
+  "زن الإضافة وضعها على الوجبة أو قدّمها جانبًا.",
+  "زيت زيتون|884|8,زيت أفوكادو|884|8,أفوكادو|160|50,طحينة سمسم|595|15,زبدة فول سوداني|588|15,زبدة لوز|614|15,صلصة طماطم سادة|29|30,خل بلسمي|88|12,خردل|66|10,زبادي للتتبيل|63|35"
+ ],
+ [
+  "بهارات ونكهات",
+  "season",
+  "استعمل النكهة المختارة حسب الكمية المقترحة.",
+  "ليمون|29|10,ثوم|149|3,كمون|375|1,فلفل أسود|251|1,بابريكا|282|1,كركم|312|1,سماق|320|1,زعتر جاف|276|1,كزبرة خضراء|23|5,شبت|43|5,بقدونس|36|5,نعناع|44|5,خل تفاح|21|10"
+ ]
+];
+
+azmFoodSections.push(['مكونات الحلويات والأطباق الجديدة','sweet','جهّز المكوّن حسب الوصفة.', 'كاكاو خام غير محلى|228|6,شوكولاتة داكنة|598|12,قرفة|247|1,خبز برجر|270|65,بهارات برياني|300|3,لومي أسود|275|3,بهارات مجبوس|300|3,زعفران|310|0.1']);
+const azmFoods=Object.fromEntries(azmFoodSections.flatMap(([label,group,prep,list],section)=>list.split(',').map((entry,index)=>{
+ const [name,kcal,grams]=entry.split('|');
+ return [section+'-'+index,{name,kcal:Number(kcal),grams:Number(grams),group,section,prep}];
+})));
+const azmCookedGroups=new Set(['protein','fish','seafood','egg','plant','starch']);
+function azmFoodName(food){return food.name+(azmCookedGroups.has(food.group)?' (وزن مطبوخ)':'');}
+const node=id=>document.getElementById(id);
+const link=location.hash.slice(1);
+const client=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+let selected=null,previous='',revision=0;
+async function read(options={}){
+ const {data,error}=await client.rpc('azm_kitchen_read',{p_link:link,...options});
+ if(error)throw error;
+ return data;
+}
+async function refresh(){
+ if(!client||!/^[a-f0-9]{64}$/.test(link)){node('status').textContent='افتح رابط لوحة الطباخ الخاص.';return;}
+ try{
+  const people=await read(),signature=JSON.stringify(people);
+  node('dashboard').hidden=false;
+  node('status').textContent=people.length?'اختر مشترك لعرض جدوله.':'الجداول تظهر هني أول ما يرسلها المشتركون من عزم.';
+  if(signature===previous)return;
+  previous=signature;
+  node('people').replaceChildren(...people.map(person=>{
+   const button=document.createElement('button');button.type='button';button.textContent=person.label;
+   button.setAttribute('aria-pressed',selected===person.subscriber_id);
+   button.onclick=()=>choose(person,button);
+   return button;
+  }));
+ }catch(error){node('status').textContent=error.code==='42501'?'رابط لوحة الطباخ غير صالح.':'تعذّر تحميل الجداول. اضغط تحديث الجداول.';}
+}
+async function choose(person,button){
+ const current=++revision;
+ selected=person.subscriber_id;
+ node('people').querySelectorAll('button').forEach(other=>other.setAttribute('aria-pressed',other===button));
+ node('person').textContent=person.label;
+ const email=document.createElement('bdi');email.textContent=person.email;node('email').replaceChildren(email);
+ node('weekLabel').hidden=true;
+ node('meals').textContent='جاري تحميل أسابيع المشترك…';
+ try{
+  const weeks=await read({p_subscriber:selected});
+  if(current!==revision)return;
+  node('week').replaceChildren(...weeks.map(week=>new Option(week+' – '+addDate(week,6),week)));
+  node('weekLabel').hidden=!weeks.length;
+  if(weeks.length)await showWeek();
+  else node('meals').textContent='ما فيه جداول مستلمة.';
+ }catch{if(current===revision)node('meals').textContent='تعذّر تحميل الأسابيع.';}
+}
+async function showWeek(){
+ const current=++revision,week=node('week').value;
+ node('meals').textContent='جاري تحميل الجدول…';
+ try{
+  const data=await read({p_subscriber:selected,p_week:week});
+  if(current===revision)node('meals').innerHTML=data?azmCookWeek({...data,week_key:week}):'الجدول غير متوفر.';
+ }catch{if(current===revision)node('meals').textContent='تعذّر تحميل الجدول.';}
+}
+node('refresh').onclick=refresh;node('week').onchange=showWeek;
+refresh();
+if(/^[a-f0-9]{64}$/.test(link))setInterval(()=>{if(!document.hidden)refresh()},15000);
+</script></html>
