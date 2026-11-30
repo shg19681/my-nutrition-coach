@@ -725,7 +725,7 @@ async function migrateLegacyTrainingPhotos(){
  if(changed){save();await saveCloudSettings();}
  })();try{await trainingPhotoMigration;}finally{trainingPhotoMigration=null;}
 }
-function sessionFor(date){return state.training?.[date] || {status:'unlogged',groups:[],exercises:[],minutes:0,cardio:0,pain:false};}
+function sessionFor(date){const saved=state.training?.[date];const past=Boolean(date&&date<dateNow());if(saved)return past&&saved.status==='unlogged'?{...saved,status:'rest'}:saved;return {status:past?'rest':'unlogged',groups:[],exercises:[],minutes:0,cardio:0,pain:false};}
 function cardioActivitiesFor(s){
  if(Array.isArray(s.cardioActivities))return s.cardioActivities.filter(a=>a&&a.type);
  return Number(s.cardio)>0?[{type:s.cardioType||'',minutes:Number(s.cardio),distance:Number(s.cardioDistance)||0,intensity:s.cardioIntensity||''}]:[];
@@ -769,14 +769,17 @@ function azmWorkoutPanel(title,content,open=false){
 }
 function trainingPage(){
  const date=trainingDate||dateNow(),s=sessionFor(date),a=trainingSummary(s,date),en=appLanguage==='en';
- const dateControl=`<div class="field card"><label for="trainingDate">التاريخ</label><input id="trainingDate" type="date" value="${safe(date)}" onchange="trainingDate=this.value;render()"></div>`;
+ const dateControl=`<div class="field card"><label for="trainingDate">التاريخ</label><input id="trainingDate" type="date" value="${safe(date)}" onchange="trainingDate=this.value;trainingExpandedDate=null;render()"></div>`;
  const history=azmWorkoutPanel(en?'Workout history':'سجل التمرين والراحة',trainingHistory(date));
+ const restCard=s.status==='rest'?`<div class="card completed-session-bar"><div class="completed-session-copy"><strong>${en?'Rest day':'يوم راحة'}</strong><small>${safe(date)}</small></div><button type="button" class="button" onclick="openTrainingSession('${safe(date)}')">${en?'Open and edit':'فتح وتعديل'}</button></div>`:'';
+ if(restCard&&trainingExpandedDate!==date)return `<div class="azm-workout-page">${azmWorkoutStyles}${dateControl}${restCard}${history}</div>`;
+ const closeRest=restCard?`<div><button type="button" class="button secondary" onclick="collapseCompletedTraining()">${en?'Close rest day':'سكر يوم الراحة'}</button></div>`:'';
  if(s.completed&&trainingExpandedDate!==date)return `<div class="azm-workout-page">${azmWorkoutStyles}${dateControl}${completedSessionBar(s,date)}${history}</div>`;
  const summary=`<button class="button secondary" onclick="copyCoachSummary(true)">نسخ الجلسة لـChatGPT</button><p class="hint">انسخ الجلسة والصقها في محادثتك، أو اطلب من المساعد فتح التطبيق ومراجعتها. أرفق الصور في المحادثة عند الحاجة.</p><div id="copyStatus" class="subtle" style="white-space:pre-wrap"></div><p>${safe(cardioDescription(s))}</p><p>${fmt(azmSessionExercises(s).length)} مجموعات تمارين مسجلة • ${fmt(a.sets)} جولة • حجم الأوزان ${fmt(a.volume)} كجم</p>${azmWorkoutEnergy(a)}${s.pain?'<p class="notice">سجّلت ألماً. أوقف الحركة المؤلمة ولا تزد الحمل عليها. راجع مختصاً لتقييم ألم الكتف قبل اقتراح تمارين له.</p>':''}${s.exercises.map((x,i)=>exerciseCard(x,i,date)).join('')}`;
  const tools=s.status!=='rest'?azmWorkoutPanel(en?'Rest timer':'مؤقت الراحة بين الجولات',restTimerCard())+
  azmWorkoutPanel(en?'Workout routines':'روتينات الحديد',trainingRoutinePanel(s,date))+
  azmWorkoutPanel(en?'Session summary and logged sets':'ملخص الحصة والجولات المسجلة',summary):'';
- return `<div class="azm-workout-page">${azmWorkoutStyles}${dateControl}${azmGymPlanner()}${tools}${history}</div>`;
+ return `<div class="azm-workout-page">${azmWorkoutStyles}${dateControl}${closeRest}${azmGymPlanner()}${tools}${history}</div>`;
 }
 function azmWorkoutEnergy(summary,compact=false){
  const en=appLanguage==='en';
@@ -815,7 +818,20 @@ function azmSessionExercises(session){
 }
 function completedSessionTitle(s){const exercises=azmSessionExercises(s),count=exercises.length;if(count)return exercises[0].name+(count>1?' + '+fmt(count-1)+' تمارين':'');return s.cardio>0?'كارديو '+(s.cardioType||''):'جلسة تدريب';}
 function completedSessionBar(s,date){const groups=s.groups?.length?' · '+safe(s.groups.join('، ')):'';const duration=s.gymPlan?.duration?` · ${fmt(s.gymPlan.duration)} دقيقة`:'';return `<div class="card completed-session-bar"><div class="completed-session-copy"><strong>${safe(completedSessionTitle(s))}</strong><small>${safe(date)}${groups}${duration}</small>${azmWorkoutEnergy(trainingSummary(s,date),true)}</div><button class="button" onclick="openTrainingSession('${date}')">فتح وتعديل</button></div>`;}
-function trainingHistory(excludeDate=''){const rows=Object.entries(state.training||{}).filter(([d])=>d!==excludeDate).sort(([a],[b])=>b.localeCompare(a));return `<div class="card" style="margin-top:16px"><h3>سجل التمرين والراحة</h3>${rows.map(([d,x])=>`<div class="meal"><span>${safe(d)} • ${x.status==='rest'?'راحة':'تمرين'} • ${safe(x.groups.join('، '))}</span><button class="button ghost" onclick="trainingDate='${safe(d)}';go('training')">عرض</button></div>`).join('')||'<div class="empty">ما سجلت أيام للحين</div>'}</div>`;}
+function trainingHistory(excludeDate=''){
+ const today=dateNow(),en=appLanguage==='en';
+ const records=state.training||{};
+ const first=Object.keys(records).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)&&date<=today).sort()[0];
+ const dates=new Set(Object.keys(records));
+ if(first)for(let date=first;date<today;date=addDate(date,1))dates.add(date);
+ const rows=[...dates].filter(date=>date!==excludeDate).sort().reverse().map(date=>{
+  const session=sessionFor(date);
+  const label=session.status==='rest'?(en?'Rest':'راحة'):session.status==='trained'?(en?'Workout':'تمرين'):(en?'Unlogged':'لم يُسجّل');
+  const groups=(session.groups||[]).map(group=>safe(tr(group))).join(en?', ':'، ');
+  return `<div class="meal"><span><bdi>${safe(date)}</bdi> • ${label}${groups?' • '+groups:''}</span><button type="button" class="button ghost" data-training-date="${safe(date)}" onclick="openTrainingSession(this.dataset.trainingDate)">${en?'View':'عرض'}</button></div>`;
+ });
+ return `<div class="card" style="margin-top:16px"><h3>${en?'Workout and rest log':'سجل التمرين والراحة'}</h3>${rows.join('')||`<div class="empty">${en?'No days logged yet.':'ما سجلت أيام للحين'}</div>`}</div>`;
+}
 function openTrainingSession(date){trainingDate=date;trainingExpandedDate=date;render();window.scrollTo(0,0);}
 function collapseCompletedTraining(){trainingExpandedDate=null;render();}
 function restTimerSeconds(){return Math.max(0,Math.ceil((restTimerEnd-Date.now())/1000));}
