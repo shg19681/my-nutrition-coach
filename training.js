@@ -629,7 +629,7 @@ const azmGymCatalog={
    "دراجة سبيننغ"
   ],
   [
-   "إليبتكال",
+   "غزالة",
    "Elliptical",
    "إليبتكال"
   ],
@@ -1491,7 +1491,7 @@ function azmGymManualCardioMedia(item){
  ${video?`<p><a href="${safe(video)}" target="_blank" rel="noopener noreferrer">شاهد فيديو التمرين</a></p>`:''}`;
 }
 function azmGymCardioEntry(item,index,guidance=''){
- const row=item.activity?azmGymCardioRow(item.activity):azmGymCatalog['لياقة'].find(row=>row[0]===item.name);
+ const row=item.activity?azmGymCardioRow(item.activity):azmGymCatalog['لياقة'].find(row=>row[0]===item.name||(row[1]==='Elliptical'&&item.name==='إليبتكال'));
  const label=safe(item.name);
  return `<section class="card" data-gym-cardio-entry="${index}" aria-label="${label}" style="margin-block:8px;${item.done?'background-color:#eef7e7':''}">
  <div class="flex"><h5 style="margin:0">${label}</h5>
