@@ -458,7 +458,7 @@ async function saveMealEdits(e,index,key=selectedWeek){
  finally{delete form.dataset.saving;}
 }
 async function changeWeekOpen(index){const w=editWeek(selectedWeek);if(azmIsOpen(w,index))return;w.open=index;w.status='draft';await saveMealState();render();}
-async function approveMealWeek(){const week=getMealWeek(selectedWeek);if(!week||weekNames.some((_,i)=>!azmIsOpen(week,i)&&(!datedMeals(selectedWeek,i).length||datedMeals(selectedWeek,i).some(meal=>!meal.detail.trim()))))return alert('عبّ مقادير كل أيام الخطة قبل الاعتماد.');if(!confirm('اعتماد الوجبات والكميات واليوم المفتوح لهذا الأسبوع بعد مراجعتها؟'))return;editWeek(selectedWeek).status='approved';await saveMealState();render();}
+async function approveMealWeek(){const week=getMealWeek(selectedWeek);if(!week||weekNames.some((_,i)=>!azmIsOpen(week,i)&&(!datedMeals(selectedWeek,i).length||datedMeals(selectedWeek,i).some(meal=>!meal.detail.trim()))))return alert('عبّ مقادير كل أيام الخطة قبل الاعتماد.');if(!confirm('اعتماد الوجبات والكميات واليوم المفتوح لهذا الأسبوع بعد مراجعتها؟'))return;const approved=editWeek(selectedWeek);approved.nutritionTargets??=azmNutritionTargets();approved.status='approved';await saveMealState();render();}
 function datedChefMessageSource(){const w=getMealWeek(selectedWeek);return `جدول ${selectedWeek} إلى ${addDate(selectedWeek,6)} معتمد.\nالأيام المفتوحة: ${azmOpenDays(w).map(i=>dateLabel(addDate(selectedWeek,i))).join('، ')||'ما فيه'}.\n\n`+weekNames.map((name,i)=>{const date=addDate(selectedWeek,i);return `${name} ${date}\n`+(azmIsOpen(w,i)?'يوم مفتوح':datedMeals(selectedWeek,i).map((m,mi)=>{const swaps=parseMealIngredients(m).map((x,ii)=>{const sw=state.mealSwaps?.[swapKey(date,mi,ii)];return sw?`${x.name}: يستبدل بـ ${sw.name} ${sw.amount} غ (≈ ${Math.round(sw.amount*sw.kcal100/100)} سعرة)`:''}).filter(Boolean);return azmMealText(m,'title')+': '+azmMealText(m,'detail')+(swaps.length?'\nبدائل معتمدة: '+swaps.join('؛ '):'')}).join('\n'))}).join('\n\n');}
 function azmDailyCooking(week,index,key){
  const day=week?.days[azmSourceIndex(week,index)];
@@ -867,7 +867,11 @@ function buildAzmMealWeek(key,prefs,previous={}){
   const scaled=azmScaleDay(meals,target);
   return {meals:scaled,recipe:azmDayDirections(scaled),calorieTarget:target};
  });
- return failed?null:{status:'draft',openDays,days,preferences:prefs};
+ const trained=prefs.training.length;
+ const primary=azmGymGoalSettings({}).primary;
+ const protein=Math.round(prefs.weight*(trained?(primary==='muscle'||primary==='strength'?1.8:primary==='fat'?1.7:1.4):1.2));
+ const calories=Math.round((dailyTargets.training*trained+dailyTargets.rest*(7-trained))/70)*10;
+ return failed?null:{status:'draft',openDays,days,preferences:prefs,nutritionTargets:{calories,protein}};
 }
 function azmDishIdentity(meal){
  return Number.isInteger(meal.namedRecipe)?'recipe:'+meal.namedRecipe:'dish:'+String(meal.title||'').replace(/^.*? – /,'');
