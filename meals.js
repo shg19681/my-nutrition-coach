@@ -876,7 +876,7 @@ function azmCalorieTargets(prefs){
  if(prefs.keptTargets)return prefs.keptTargets;
  const base=10*prefs.weight+6.25*prefs.height-5*prefs.age+(prefs.sex==='male'?5:-161);
  const adjustment=prefs.goal<prefs.weight-0.5?-300:prefs.goal>prefs.weight+0.5?200:0;
- const average=base*prefs.activity+adjustment;
+ const average=base*prefs.activity+adjustment+30*prefs.training.length;
  const fraction=prefs.training.length/7;
  const round=value=>Math.max(1500,Math.min(4000,Math.round(value/10)*10));
  return {training:round(average+150*(1-fraction)),rest:round(average-150*fraction)};
