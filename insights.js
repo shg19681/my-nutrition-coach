@@ -27,13 +27,13 @@ function insightWeekBounds(){
 }
 function insightSessionCardio(s){return Array.isArray(s?.cardioActivities)?s.cardioActivities.reduce((n,a)=>n+(Number(a.minutes)||0),0):(Number(s?.cardio)||0);}
 function insightWeeklyStats(start,end){
- const days=Array.from({length:7},(_,i)=>addDate(start,i)),sessions=days.map(d=>state.training?.[d]).filter(Boolean);
+ const days=Array.from({length:7},(_,i)=>addDate(start,i)).filter(d=>d<=end),sessions=days.map(d=>state.training?.[d]).filter(Boolean);
  const groups=[...new Set(sessions.flatMap(s=>[...(s.groups||[]),...(s.exercises||[]).map(x=>x.group)].filter(Boolean)))];
  const cardioTypes=[...new Set(sessions.flatMap(s=>cardioActivitiesFor(s).map(a=>a.type).filter(Boolean)))];
  return {strengthDays:days.filter(d=>(state.training?.[d]?.exercises||[]).length).length,cardioMinutes:sessions.reduce((n,s)=>n+insightSessionCardio(s),0),loggedDays:sessions.length,trainedDays:sessions.filter(s=>s.status==='trained').length,restDays:7-sessions.filter(s=>s.status==='trained').length,inferredRestDays:7-sessions.filter(s=>s.status==='trained'||s.status==='rest').length,groups,cardioTypes};
 }
 function insightFoodWeeklyStats(start,end){
- const days=Array.from({length:7},(_,i)=>addDate(start,i)).map(insightMealData),plannedDays=days.filter(d=>d.week?.status==='approved'&&d.rows.length&&!d.isOpen),checked=plannedDays.reduce((n,d)=>n+d.doneCount,0),available=plannedDays.reduce((n,d)=>n+d.rows.length,0),loggedCalories=plannedDays.reduce((n,d)=>n+d.logged,0),loggedDays=plannedDays.filter(d=>d.doneCount>0).length;
+ const days=Array.from({length:7},(_,i)=>addDate(start,i)).filter(d=>d<=end).map(insightMealData),plannedDays=days.filter(d=>d.week?.status==='approved'&&d.rows.length&&!d.isOpen),checked=plannedDays.reduce((n,d)=>n+d.doneCount,0),available=plannedDays.reduce((n,d)=>n+d.rows.length,0),loggedCalories=plannedDays.reduce((n,d)=>n+d.logged,0),loggedDays=plannedDays.filter(d=>d.doneCount>0).length;
  const completeDays=plannedDays.filter(d=>d.doneCount===d.rows.length);
  return {checked,available,loggedCalories,loggedDays,plannedDays:plannedDays.length,completeDays:completeDays.length,adherence:available?checked/available:null,average:completeDays.length?completeDays.reduce((n,d)=>n+d.logged,0)/completeDays.length:null};
 }
@@ -178,7 +178,50 @@ function insightDayCard(date){
  const advice=insightTrainingAdvice(date,session);
  return `<details class="daily-insight"><summary><strong>${safe(dateLabel(date))}</strong><span>${safe(foodShort)}</span><span>${safe(trainShort)}</span><span>${safe(weightShort)}</span><span class="insight-chevron">⌄</span></summary><div class="daily-insight-body"><section><h4>${insightCopy('الأكل','Food')}</h4><p>${foodAnalysis}</p><p class="hint">${insightCopy('قارن الوجبات المسجلة بالهدف اليومي المبدئي','Compare logged meals with your initial daily target')}: ${fmt(state.profile.calories)} ${insightCopy('سعرة.','kcal.')}</p></section><section><h4>${insightCopy('التمرين','Workout')}</h4><p>${trainingAnalysis}</p><p>${advice}</p></section><section><h4>${insightCopy('الوزن','Weight')}</h4><p>${weightAnalysis}</p><p class="hint">${insightCopy('قراءة يوم واحد تتأثر بالماء والطعام. تابع الاتجاه الأسبوعي بدل الحكم على نزول الدهون من تغير يومي.','A single reading is affected by water and food. Follow the weekly trend instead of judging fat loss from one day.')}</p></section></div></details>`;
 }
+let insightSelectedDay='';
+function insightPlanReview(date){
+ const start=weekStart(date),prior=addDate(start,-7),priorEnd=addDate(start,-1);
+ const food=insightFoodWeeklyStats(start,date),training=insightWeeklyStats(start,date);
+ const now=insightWeightAverage(start,date),before=insightWeightAverage(prior,addDate(date,-7));
+ const delta=now.readings.length>=2&&before.readings.length>=2?Number((now.average-before.average).toFixed(1)):null;
+ const changes=insightMeasurementChanges(start,date,prior,addDate(date,-7));
+ const waist=changes.find(x=>x.label===insightCopy('محيط البطن','waist'));
+ const goal=azmGymGoalSettings({}).primary;
+ const goals={fat:['نزول الدهون والوزن','Fat and weight loss'],muscle:['بناء العضلات','Muscle gain'],strength:['زيادة القوة','Strength'],endurance:['تحسين التحمّل','Endurance'],mobility:['تحسين الحركة','Mobility'],health:['الصحة العامة','General fitness']};
+ const foodChange=delta===null||food.completeDays<2?insightCopy('خطة الأكل بتبقى على كمياتها الحالية إلى أن تتوفر وجبات وقراءات وزن كافية للمقارنة.','The food plan will keep its current portions until there are enough meal logs and weigh-ins to compare.')
+  :goal==='fat'&&delta>=0&&waist&&waist.delta>=0?insightCopy('الخطة القادمة بتراجع تقليل كميات بعض الحصص لأن متوسط الوزن ومحيط البطن ما نزلوا مع الوجبات المسجلة.','The next food plan will consider smaller portions because average weight and waist did not fall alongside the logged meals.')
+  :goal==='muscle'&&delta<0?insightCopy('الخطة القادمة بتراجع زيادة بعض الحصص لأن متوسط الوزن نزل وهدفك بناء العضلات.','The next food plan will consider larger portions because average weight fell and your goal is muscle gain.')
+  :insightCopy('الخطة القادمة بتثبّت الحصص حالياً وتراجع متوسط الوزن والقياسات مع تسجيل الأكل في المقارنة التالية.','The next food plan will keep portions steady for now and reassess weight, measurements, and food logs in the next comparison.');
+ function latestExercises(from,to){
+  const result=new Map();
+  Object.entries(state.training||{}).filter(([d,s])=>d>=from&&d<=to&&s.status==='trained').sort(([a],[b])=>a.localeCompare(b)).forEach(([,s])=>{
+   for(const x of s.exercises||[])if(x.name&&Number(x.sets)>0&&Number(x.reps)>0&&Number.isFinite(Number(x.weight)))result.set(JSON.stringify([x.name,x.device||'']),{x,pain:Boolean(s.pain)});
+  });
+  return result;
+ }
+ const previous=latestExercises(prior,priorEnd);
+ const moves=[...latestExercises(start,date)].slice(0,6).map(([key,{x,pain}])=>{
+  const old=previous.get(key)?.x;
+  const target=azmGymGoals[goal];
+  const ready=old&&!pain&&!previous.get(key).pain&&target&&Number(x.sets)>=target.sets&&Number(x.reps)>=target.reps[1]&&Number(x.weight)>=Number(old.weight)&&Number(x.reps)>=Number(old.reps)&&Number(x.sets)>=Number(old.sets);
+  const direction=pain?insightCopy('الجدول القادم ما راح يقترح زيادة حمل مع تسجيل ألم.','The next plan will avoid proposing a load increase when pain is logged.')
+   :ready?insightCopy('الخطة القادمة بتراجع زيادة الوزن تدريجياً مع تثبيت الجولات، لأن التكرارات وصلت للحد الأعلى لهدفك.','The next plan will consider a gradual load increase with sets held steady because reps reached the upper end for your goal.')
+   :insightCopy('الخطة القادمة بتثبّت الحمل والجولات حالياً إلى أن تتضح المقارنة.','The next plan will keep the load and sets steady for now while it gathers comparable entries.');
+  const figures=e=>[e.weight,e.sets,e.reps].map(n=>fmt(Number(n))).join(' / ');
+  return `<li><strong>${safe(tr(x.name))}</strong> · <bdi>${old?figures(old)+' ← ':''}${figures(x)}</bdi>. ${direction}</li>`;
+ });
+ const count=insightCopy('وجبات مسجلة','logged meals'),kg=insightCopy('كجم','kg');
+ return `<div class="card insight-weekly"><h3>${insightCopy('مراجعة أسبوع التاريخ المختار','Weekly review for the selected date')}</h3>
+ <p><bdi>${safe(start)} – ${safe(date)}</bdi> · ${insightCopy('مقارنة حتى نفس اليوم من الأسبوع السابق','Compared through the same day of the previous week')}</p>
+ ${goals[goal]?`<p>${insightCopy('هدفك','Your goal')} · ${insightCopy(...goals[goal])}</p>`:''}
+ <h4>${insightCopy('خطة الأكل القادمة','Next food plan')}</h4><p>${fmt(food.checked)}/${fmt(food.available)} ${count} · ${insightCopy('فرق متوسط الوزن','Average weight change')} ${delta===null?insightCopy('بيانات غير كافية','Insufficient data'):fmt(delta)+' '+kg}</p>
+ ${changes.length?`<p>${changes.map(x=>safe(x.label)+' '+fmt(x.delta)+' '+insightCopy('سم','cm')).join(' · ')}</p>`:''}<p>${foodChange}</p>
+ <h4>${insightCopy('خطة التمرين القادمة','Next workout plan')}</h4><p>${fmt(training.strengthDays)} ${insightCopy('أيام مقاومة','strength days')} · ${fmt(training.cardioMinutes)} ${insightCopy('دقيقة كارديو','cardio minutes')}</p>
+ ${moves.length?`<p class="hint">${insightCopy('الأرقام بالترتيب: الوزن بالكيلو، الجولات، التكرارات.','Numbers in order: load in kg, sets, reps.')}</p><ul>${moves.join('')}</ul>`:`<p>${insightCopy('ما فيه جولات وتكرارات مسجلة كفاية لمراجعة زيادة الأحمال.','There are not enough logged sets and reps to review load increases.')}</p>`}
+ <p class="hint">${insightCopy('هذه مراجعة للتغييرات المقترحة للخطط القادمة.','This review describes proposed changes for upcoming plans.')}</p></div>`;
+}
 function insightsPage(){
- const dates=insightDates();
- return `<div class="card insight-intro"><h3>${insightCopy('تحليلك اليومي والأسبوعي','Daily and weekly insights')}</h3><p>${insightCopy('التحليل اليومي يظهر بعد انتهاء اليوم. كل سبت، افتح هذا القسم لتحصل على مراجعة آخر 7 أيام مكتملة: الأكل المسجل، الوزن والقياسات، الحديد والكارديو، واقتراحات الاستمرار أو التعديل.','Daily insights appear after a day ends. Every Saturday, open this section for a review of the last 7 completed days: logged food, weight and measurements, strength and cardio, and suggestions to continue or adjust.')}</p><p class="hint">${insightCopy('التحليل يظهر عند فتح الصفحة؛ ما فيه تنبيه تلقائي بالخلفية. يعتمد على البيانات المسجلة فقط، والسعرات تقديرية ولا تشمل الأكل غير المسجل.','The review appears when you open the page; there is no background alert. It uses logged data only, and calorie values are estimates that exclude unlogged food.')}</p></div>${insightWeeklyCard()}${insightWeeklyMealPlan()}<div class="sectionHead"><h2>${insightCopy('سجل الأيام','Daily history')}</h2></div><div class="insight-list">${dates.map(insightDayCard).join('')||`<div class="card empty">${insightCopy('ما عندنا أيام مكتملة ببيانات كافية للحين. سجّل وجباتك وتمرينك ووزنك، وبيظهر التحليل بعد انتهاء اليوم.','There are no completed days with enough data yet. Log meals, workouts and weight, and the analysis will appear after the day ends.')}</div>`}</div>`;
+ const dates=insightDates(),date=dates.includes(insightSelectedDay)?insightSelectedDay:dates[0]||addDate(dateNow(),-1);
+ const options=[...new Set([date,...dates])];
+ return `<div class="card"><label class="field">${insightCopy('اختر يوم التحليل','Choose an analysis date')}<select onchange="insightSelectedDay=this.value;render()">${options.map(d=>`<option value="${safe(d)}"${d===date?' selected':''}>${safe(dateLabel(d))}</option>`).join('')}</select></label></div>${insightPlanReview(date)}`;
 }
