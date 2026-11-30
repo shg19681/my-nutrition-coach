@@ -470,7 +470,9 @@ function dashboard(){
  const today=dateNow(),key=weekStart(today),week=getMealWeek(key);
  const index=new Date(today+'T12:00:00Z').getUTCDay(),en=appLanguage==='en';
  const weekKey=week?key:(selectedWeek||key);
- const status=sessionFor(today).status;
+ const session=sessionFor(today);
+ const workout=session.status==='trained'?trainingSummary(session,today):null;
+ const cardio=workout?cardioActivitiesFor(session).reduce((total,activity)=>total+(Number(activity.minutes)||0),0):0;
  const currentWeight=latest();
  return `<section class="azm-food-page azm-home-page">${azmFoodPageStyles}
  <details class="card" open><summary><strong>${en?'Today’s meals':'غذاء اليوم'}</strong></summary>
@@ -479,7 +481,14 @@ function dashboard(){
  '<p>ما فيه جدول معتمد لهالتاريخ. افتح الغذاء وجهّز مسودتك أو راجع جدولك.</p>'}
  <button type="button" class="button secondary" onclick="selectedWeek='${safe(weekKey)}';selectedMealDate='${safe(week?today:weekKey)}';go('food')">عرض الجدول الأسبوعي</button>
  </details>
- <details class="card"><summary><strong>تمرين اليوم</strong></summary><p>${status==='trained'?'تمرنت':status==='rest'?'راحة':'لم يُسجّل'}</p><button type="button" class="button" onclick="go('training')">سجّل التمرين أو الراحة</button></details>
+ <details class="card"><summary><strong>${en?'Today’s workout':'تمرين اليوم'}</strong></summary>
+ ${workout?`<div class="card"><h4>${en?'Session summary':'ملخص تمرين اليوم'}</h4>
+ <p><strong>${safe(tr(completedSessionTitle(session)))}</strong></p>
+ ${session.groups?.length?`<p class="hint">${session.groups.map(group=>safe(tr(group))).join(en?', ':'، ')}</p>`:''}
+ <p>${workout.minutes?`${fmt(workout.minutes)} ${en?'min total':'دقيقة للحصة'} · `:''}${fmt(azmSessionExercises(session).length)} ${en?'exercises':'تمارين'} · ${fmt(workout.sets)} ${en?'sets':'جولات'}${cardio?` · ${fmt(cardio)} ${en?'min cardio':'دقيقة كارديو'}`:''}</p>
+ ${workout.energy?azmWorkoutEnergy(workout,true):''}</div>`:
+ `<p>${session.status==='rest'?(en?'Rest day':'يوم راحة'):(en?'No workout logged today.':'ما فيه تمرين مسجّل اليوم.')}</p>`}
+ <button type="button" class="button" onclick="go('training')">${en?'Workout and rest log':'سجل التمرين والراحة'}</button></details>
  <details class="card"><summary><strong>${en?'Weight and nutrition goals':'الوزن وأهداف التغذية'}</strong></summary><div class="grid">${cardMetric('آخر وزن',currentWeight?fmt(currentWeight.weight):'—','كجم',currentWeight?.date||'')}${cardMetric('الوزن المستهدف',state.profile.goalWeight?fmt(state.profile.goalWeight):'—','كجم','')}${cardMetric('هدف البروتين',state.profile.protein?fmt(state.profile.protein):'—','غ','هدف تخطيطي')}</div></details>
  <details class="card"><summary><strong>تطور الوزن</strong></summary>${chart()}</details>
  <div>${azmCookEntry()}</div>
