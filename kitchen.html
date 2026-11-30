@@ -178,6 +178,7 @@ const node=id=>document.getElementById(id);
 const link=location.hash.slice(1);
 const client=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 let selected=null,previous='',revision=0;
+const seen=new Map();
 async function read(options={}){
  const {data,error}=await client.rpc('azm_kitchen_read',{p_link:link,...options});
  if(error)throw error;
@@ -186,15 +187,21 @@ async function read(options={}){
 async function refresh(){
  if(!client||!/^[a-f0-9]{64}$/.test(link)){node('status').textContent='افتح رابط لوحة الطباخ الخاص.';return;}
  try{
-  const people=await read(),signature=JSON.stringify(people);
+  const {data:people,error}=await client.rpc('azm_kitchen_updates',{p_link:link});
+  if(error)throw error;
+  const signature=JSON.stringify(people);
   node('dashboard').hidden=false;
   node('status').textContent=people.length?'اختر مشترك لعرض جدوله.':'الجداول تظهر هني أول ما يرسلها المشتركون من عزم.';
   if(signature===previous)return;
   previous=signature;
   node('people').replaceChildren(...people.map(person=>{
    const button=document.createElement('button');button.type='button';button.textContent=person.label;
+   const version=person.week_key+'|'+person.sent_at;
+   let acknowledged=seen.get(person.subscriber_id);
+   try{acknowledged=acknowledged||localStorage.getItem('azm-kitchen-seen:'+person.subscriber_id);}catch{}
+   if(acknowledged!==version)button.textContent+=' · '+(person.updated_plan?'تعديل جديد':'جدول جديد');
    button.setAttribute('aria-pressed',selected===person.subscriber_id);
-   button.onclick=()=>choose(person,button);
+   button.onclick=async()=>{await choose(person,button);if(selected!==person.subscriber_id)return;seen.set(person.subscriber_id,version);try{localStorage.setItem('azm-kitchen-seen:'+person.subscriber_id,version);}catch{} button.textContent=person.label;};
    return button;
   }));
  }catch(error){node('status').textContent=error.code==='42501'?'رابط لوحة الطباخ غير صالح.':'تعذّر تحميل الجداول. اضغط تحديث الجداول.';}
@@ -212,6 +219,7 @@ async function choose(person,button){
   if(current!==revision)return;
   node('week').replaceChildren(...weeks.map(week=>new Option(week+' – '+addDate(week,6),week)));
   node('weekLabel').hidden=!weeks.length;
+  if(weeks.includes(person.week_key))node('week').value=person.week_key;
   if(weeks.length)await showWeek();
   else node('meals').textContent='ما فيه جداول مستلمة.';
  }catch{if(current===revision)node('meals').textContent='تعذّر تحميل الأسابيع.';}
