@@ -178,9 +178,8 @@ function insightDayCard(date){
  const advice=insightTrainingAdvice(date,session);
  return `<details class="daily-insight"><summary><strong>${safe(dateLabel(date))}</strong><span>${safe(foodShort)}</span><span>${safe(trainShort)}</span><span>${safe(weightShort)}</span><span class="insight-chevron">⌄</span></summary><div class="daily-insight-body"><section><h4>${insightCopy('الأكل','Food')}</h4><p>${foodAnalysis}</p><p class="hint">${insightCopy('قارن الوجبات المسجلة بالهدف اليومي المبدئي','Compare logged meals with your initial daily target')}: ${fmt(state.profile.calories)} ${insightCopy('سعرة.','kcal.')}</p></section><section><h4>${insightCopy('التمرين','Workout')}</h4><p>${trainingAnalysis}</p><p>${advice}</p></section><section><h4>${insightCopy('الوزن','Weight')}</h4><p>${weightAnalysis}</p><p class="hint">${insightCopy('قراءة يوم واحد تتأثر بالماء والطعام. تابع الاتجاه الأسبوعي بدل الحكم على نزول الدهون من تغير يومي.','A single reading is affected by water and food. Follow the weekly trend instead of judging fat loss from one day.')}</p></section></div></details>`;
 }
-let insightSelectedDay='';
 function insightPlanReview(date){
- const start=weekStart(date),prior=addDate(start,-7),priorEnd=addDate(start,-1);
+ const start=addDate(date,-6),prior=addDate(start,-7),priorEnd=addDate(start,-1);
  const food=insightFoodWeeklyStats(start,date),training=insightWeeklyStats(start,date);
  const now=insightWeightAverage(start,date),before=insightWeightAverage(prior,addDate(date,-7));
  const delta=now.readings.length>=2&&before.readings.length>=2?Number((now.average-before.average).toFixed(1)):null;
@@ -211,8 +210,8 @@ function insightPlanReview(date){
   return `<li><strong>${safe(tr(x.name))}</strong> · <bdi>${old?figures(old)+' ← ':''}${figures(x)}</bdi>. ${direction}</li>`;
  });
  const count=insightCopy('وجبات مسجلة','logged meals'),kg=insightCopy('كجم','kg');
- return `<div class="card insight-weekly"><h3>${insightCopy('مراجعة أسبوع التاريخ المختار','Weekly review for the selected date')}</h3>
- <p><bdi>${safe(start)} – ${safe(date)}</bdi> · ${insightCopy('مقارنة حتى نفس اليوم من الأسبوع السابق','Compared through the same day of the previous week')}</p>
+ return `<div class="card insight-weekly"><h3>${insightCopy('مراجعة آخر ٧ أيام مكتملة','Review of the last 7 completed days')}</h3>
+ <p><bdi>${safe(start)} – ${safe(date)}</bdi> · ${insightCopy('مقارنة بالأيام السبعة اللي قبلها','Compared with the preceding seven days')}</p>
  ${goals[goal]?`<p>${insightCopy('هدفك','Your goal')} · ${insightCopy(...goals[goal])}</p>`:''}
  <h4>${insightCopy('خطة الأكل القادمة','Next food plan')}</h4><p>${fmt(food.checked)}/${fmt(food.available)} ${count} · ${insightCopy('فرق متوسط الوزن','Average weight change')} ${delta===null?insightCopy('بيانات غير كافية','Insufficient data'):fmt(delta)+' '+kg}</p>
  ${changes.length?`<p>${changes.map(x=>safe(x.label)+' '+fmt(x.delta)+' '+insightCopy('سم','cm')).join(' · ')}</p>`:''}<p>${foodChange}</p>
@@ -220,8 +219,29 @@ function insightPlanReview(date){
  ${moves.length?`<p class="hint">${insightCopy('الأرقام بالترتيب: الوزن بالكيلو، الجولات، التكرارات.','Numbers in order: load in kg, sets, reps.')}</p><ul>${moves.join('')}</ul>`:`<p>${insightCopy('ما فيه جولات وتكرارات مسجلة كفاية لمراجعة زيادة الأحمال.','There are not enough logged sets and reps to review load increases.')}</p>`}
  <p class="hint">${insightCopy('هذه مراجعة للتغييرات المقترحة للخطط القادمة.','This review describes proposed changes for upcoming plans.')}</p></div>`;
 }
+const insightReviewDays=[
+ ['الأحد','Sunday'],['الاثنين','Monday'],['الثلاثاء','Tuesday'],['الأربعاء','Wednesday'],
+ ['الخميس','Thursday'],['الجمعة','Friday'],['السبت','Saturday']
+];
+function insightReviewWeekday(){
+ const day=state.profile.insightReviewWeekday;
+ return Number.isInteger(day)&&day>=0&&day<7?day:6;
+}
+function insightReviewAnchor(today,weekday){
+ const current=new Date(today+'T12:00:00Z').getUTCDay();
+ return addDate(today,-((current-weekday+7)%7));
+}
+async function insightSetReviewWeekday(value){
+ const day=Number(value);
+ if(!Number.isInteger(day)||day<0||day>6)return;
+ state.profile.insightReviewWeekday=day;
+ save();
+ render();
+ await saveCloudSettings();
+}
 function insightsPage(){
- const dates=insightDates(),date=dates.includes(insightSelectedDay)?insightSelectedDay:dates[0]||addDate(dateNow(),-1);
- const options=[...new Set([date,...dates])];
- return `<div class="card"><label class="field">${insightCopy('اختر يوم التحليل','Choose an analysis date')}<select onchange="insightSelectedDay=this.value;render()">${options.map(d=>`<option value="${safe(d)}"${d===date?' selected':''}>${safe(dateLabel(d))}</option>`).join('')}</select></label></div>${insightPlanReview(date)}`;
+ const weekday=insightReviewWeekday(),anchor=insightReviewAnchor(dateNow(),weekday),end=addDate(anchor,-1);
+ return `<div class="card"><label class="field">${insightCopy('يوم التحليل الأسبوعي','Weekly review day')}
+ <select onchange="insightSetReviewWeekday(this.value)">${insightReviewDays.map((day,index)=>`<option value="${index}"${index===weekday?' selected':''}>${insightCopy(...day)}</option>`).join('')}</select></label>
+ <p>${insightCopy('آخر مراجعة','Latest review')} · ${safe(dateLabel(anchor))}</p></div>${insightPlanReview(end)}`;
 }
