@@ -704,7 +704,7 @@ function azmGeneratorCard(){
  <label class="full"><input type="checkbox" name="quick" ${prefs.quick?'checked':''}> أبي ريوق سريع</label>
  <label class="field">عدد مرات الحلى بالأسبوع<select name="dessertCount" aria-label="عدد مرات الحلى بالأسبوع">${azmPickOptions(7-(prefs.openDays?.length??(Number.isInteger(prefs.open)?1:0)),azmDessertCount(prefs)).replace('>0</option>','>بدون حلى</option>')}</select></label>
  <label class="full"><input type="checkbox" name="food" value="${azmFoodIdByName['تمر']}" ${prefs.foods?.includes(azmFoodIdByName['تمر'])?'checked':''}> أبي تمر ضمن خيارات أكلي</label>
- ${azmNamedRecipeMenu(prefs)}
+ <p class="hint full">${azmCookCopy('اختَر المكونات اللي تاكلها، وعزم يختار لك الأطباق والحلى. تقدر تبدّل الطبق بعد تجهيز المسودة.','Choose the ingredients you eat. AZM picks the dishes and desserts, and you can swap dishes in the draft.')}</p>
  <div class="full"><h4>المكونات اللي تاكلها</h4>${azmFoodCards(prefs)}</div>
  ${azmAllergyCard(prefs)}
  <p class="hint full">المولّد يستخدم اختياراتك ويعرض تقديرات للحصص والسعرات.</p>
@@ -812,7 +812,7 @@ function buildAzmMealWeek(key,prefs,previous={}){
   breakfast:azmMatchedRecipes(prefs,'breakfast'),snack:azmMatchedRecipes(prefs,'snack'),dessert:azmMatchedRecipes(prefs,'dessert')
  };
  if(openDays.length>2||dessertCount>planned||prefs.fish>planned||(prefs.fish&&!fish.length)||
-    ((prefs.fish<planned||prefs.meals>1)&&!proteins.length)||(prefs.snacks&&!snack.length)||(dessertCount&&!matching.dessert.length))return null;
+    ((prefs.fish<planned||prefs.meals>1)&&!proteins.length)||(prefs.snacks&&!snack.length)||(dessertCount&&!matching.dessert.length&&!fruit.length))return null;
  const used=new Set();
  for(const [date,week] of Object.entries(previous)){
   const delta=(Date.parse(key)-Date.parse(date))/86400000;
@@ -859,7 +859,14 @@ function buildAzmMealWeek(key,prefs,previous={}){
   for(let i=0;i<prefs.snacks;i++)meals.push(choose('سناك '+(i+1),'snack',snack,[pool('fruit','nuts','dairy')]));
   if(prefs.meals>=2)meals.push(choose('العشاء','main',proteins,[starch,veg,fat,season]));
   if(Math.floor((planDay+1)*dessertCount/planned)>Math.floor(planDay*dessertCount/planned)){
-   meals.push(choose('حلى','dessert',[],[],prefs.dessertRecipes?.length===1));
+   const dessert=choose('حلى','dessert',[],[],true);
+   const fruitId=fruit[(offset+planDay-1)%fruit.length];
+   const food=azmFoods[fruitId];
+   meals.push(dessert||(food?{
+    label:'حلى',parts:[fruitId],amounts:[food.grams],
+    title:'حلى – '+food.name,
+    detail:food.grams+' غ '+azmFoodName(food)+' | التحضير: حضّر الفاكهة وقدّمها باردة.'
+   }:null));
   }
   planDay++;
   if(meals.some(m=>!m)){failed=true;return {meals:[],recipe:''};}
@@ -939,7 +946,7 @@ async function generateAzmMealWeek(event){
  event.preventDefault();
  const form=event.currentTarget,status=form.querySelector('[data-plan-status]'),f=new FormData(form);
  const editing=Boolean(azmSavedFoodPreferences());
- const prefs={meals:Number(f.get('meals')),snacks:Number(f.get('snacks')),fish:Number(f.get('fish')),openDays:f.getAll('openDays').map(Number),training:f.getAll('trainingDays').map(Number),quick:f.has('quick'),dessertCount:Number(f.get('dessertCount')),dessertRecipes:f.getAll('dessertRecipe').map(Number),style:String(f.get('style')||'mix'),foods:f.getAll('food'),weight:Number(f.get('currentWeight')),goal:Number(f.get('goal')),height:Number(f.get('height')),age:Number(f.get('age')),sex:String(f.get('sex')),activity:Number(f.get('activity')),allergens:f.getAll('allergen'),allergyOther:String(f.get('allergyOther')||'').trim()};
+ const prefs={meals:Number(f.get('meals')),snacks:Number(f.get('snacks')),fish:Number(f.get('fish')),openDays:f.getAll('openDays').map(Number),training:f.getAll('trainingDays').map(Number),quick:f.has('quick'),dessertCount:Number(f.get('dessertCount')),style:String(f.get('style')||'mix'),foods:f.getAll('food'),weight:Number(f.get('currentWeight')),goal:Number(f.get('goal')),height:Number(f.get('height')),age:Number(f.get('age')),sex:String(f.get('sex')),activity:Number(f.get('activity')),allergens:f.getAll('allergen'),allergyOther:String(f.get('allergyOther')||'').trim()};
  if(![1,2,3,4].includes(prefs.meals)||![0,1,2,3].includes(prefs.snacks)||![0,1,2,3,4,5,6,7].includes(prefs.fish)||prefs.openDays.length>2||prefs.openDays.some(i=>!weekNames[i])||prefs.training.some(i=>!weekNames[i]))return;
  if(!Number.isInteger(prefs.dessertCount)||prefs.dessertCount<0||prefs.dessertCount>7-prefs.openDays.length||prefs.fish>7-prefs.openDays.length){status.textContent='عدد وجبات السمك أو الحلى لازم يكون ضمن أيام الجدول فقط.';return;}
  if(!(prefs.weight>=30&&prefs.weight<=350&&prefs.goal>=30&&prefs.goal<=350&&prefs.height>=120&&prefs.height<=230&&prefs.age>=18&&prefs.age<=100&&['male','female'].includes(prefs.sex)&&[1.2,1.35,1.5].includes(prefs.activity))){status.textContent='راجع الوزن والطول والعمر ومستوى النشاط.';return;}
@@ -984,7 +991,7 @@ async function azmCreateWeeklyDraft(date,prefs,status,first){
  const key=weekStart(date);
  if(getMealWeek(key)){status.textContent='هالأسبوع عندك له جدول. اختَر أسبوع ثاني أو عدّل الجدول الموجود.';return;}
  if(prefs.allergens?.length||prefs.allergyOther){status.textContent='بما إن عندك حساسية، جهّز مسودة يدوية وراجع المكونات والملصقات قبل الاعتماد.';return;}
- if(azmDessertCount(prefs)&&!azmMatchedRecipes(prefs,'dessert').length){status.textContent='اختَر مكونات حلى يناسبك من قائمة الأطباق والحلويات، أو غيّر العدد إلى بدون حلى.';return;}
+ if(azmDessertCount(prefs)&&!azmMatchedRecipes(prefs,'dessert').length&&!prefs.foods.some(id=>azmFoods[id]?.group==='fruit')){status.textContent=azmCookCopy('اختَر فاكهة من المكونات عشان عزم يجهّز لك حلى، أو اختَر بدون حلى.','Select a fruit so AZM can include a dessert, or choose No dessert.');return;}
  const progress=azmMealProgress(prefs,key);
  const effective={...prefs,weight:progress.weight,training:progress.training,progress,keptTargets:progress.keptTargets};
  const draft=buildAzmMealWeek(key,effective,state.mealWeeks);
@@ -1376,7 +1383,7 @@ function azmMatchedRecipes(prefs,slot,fishOnly=false){
  const selected=new Set(prefs.foods||[]);
  return azmNamedRecipes.flatMap(([type],id)=>{
   const parts=azmRecipeParts[id];
-  return type===slot&&(!['dessert'].includes(slot)||!prefs.dessertRecipes?.length||prefs.dessertRecipes.includes(id))&&parts.every(part=>selected.has(part))&&(slot!=='main'||(azmFoods[parts[0]].group==='fish')===fishOnly)?[id]:[];
+  return type===slot&&parts.every(part=>selected.has(part))&&(slot!=='main'||(azmFoods[parts[0]].group==='fish')===fishOnly)?[id]:[];
  });
 }
 function azmNamedMeal(label,id){
@@ -1392,18 +1399,6 @@ function azmNamedMeal(label,id){
  });
  const quantities=parts.map((key,i)=>amounts[i]+' غ '+azmFoodName(azmFoods[key])).join(' + ');
  return {label,parts,amounts,namedRecipe:id,title:label+' – '+name,detail:quantities+' | التحضير: '+method};
-}
-function azmNamedRecipeMenu(prefs={}){
- return `<details class="full"><summary><strong>شوف قائمة الأطباق والحلويات</strong></summary><p class="hint">تقدر تضيف مكونات طبق لقائمتك بضغطة. للحلويات فعّل خيار الحلويات فوق.</p>
- ${[['main','أطباق الغدا والعشا'],['breakfast','الريوق'],['snack','السناكات'],['dessert','الحلويات']].map(([slot,label])=>`<details><summary>${label}</summary><ul>${azmNamedRecipes.map(([type,name,names],id)=>type===slot?`<li>${slot==='dessert'?`<label><input type="checkbox" name="dessertRecipe" value="${id}" ${prefs.dessertRecipes?.includes(id)?'checked':''}> <b>${safe(name)}</b></label>`:`<b>${safe(name)}</b>`} · ${safe(names.join('، '))} <button type="button" class="button ghost" onclick="addAzmRecipeFoods(this,${id})">اختَر مكوناته</button></li>`:'').join('')}</ul></details>`).join('')}</details>`;
-}
-function addAzmRecipeFoods(button,id){
- const selected=new Set(azmRecipeParts[id]||[]);
- for(const input of button.form.querySelectorAll('input[name="food"]'))if(selected.has(input.value))input.checked=true;
- const dessert=button.form.querySelector('input[name="dessertRecipe"][value="'+id+'"]');
- if(dessert)dessert.checked=true;
- updateAzmFoodCards(button.form);
- button.textContent='انضافت المكونات';
 }
 function azmRecipeSlot(meal){
  if(meal.label==='حلى')return 'dessert';
@@ -1432,9 +1427,9 @@ async function chooseAzmNamedDish(index,mi,id,key=selectedWeek){
 function azmNamedDishPicker(meal,week,index,mi,key=selectedWeek){
  const options=azmDraftNamedOptions(meal,week);
  if(!options.length)return '';
- return `<label class="field">بدّل إلى طبق كامل من اختياراتك
+ return `<label class="field">${azmCookCopy('بدّل الطبق','Swap dish')}
   <select onchange="if(this.value!=='')chooseAzmNamedDish(${index},${mi},Number(this.value),'${safe(key)}')">
-   <option value="">اختَر طبق</option>
+   <option value="">${azmCookCopy('اختَر طبق','Choose a dish')}</option>
    ${options.map(id=>`<option value="${id}" ${meal.namedRecipe===id?'selected':''}>${safe(azmNamedRecipes[id][1])}</option>`).join('')}
   </select></label>`;
 }
