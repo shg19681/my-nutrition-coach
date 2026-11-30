@@ -1502,7 +1502,7 @@ function azmWeekChecks(name,checked){
 }
 function azmFuelFields(prefs){
  const profile=state.profile||{}, previous=(state.weights||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).at(-1);
- return `<label class="field">وزني الحالي (كجم)<input name="currentWeight" type="number" min="30" max="350" step="0.1" required value="${safe(prefs.weight??previous?.weight??'')}"></label>
+ return `<label class="field">${previous?azmCookCopy('آخر وزن مسجّل (كجم)','Latest logged weight (kg)'):azmCookCopy('وزني الحالي (كجم)','Current weight (kg)')}<input name="currentWeight" type="number" min="30" max="350" step="0.1" required value="${safe(previous?.weight??prefs.weight??'')}"${previous?' readonly':''}>${previous?`<small class="hint"><bdi>${safe(dateLabel(previous.date))}</bdi> · ${azmCookCopy('يتحدّث من صفحة الوزن','Updates from the Weight page')}</small>`:''}</label>
  <label class="field">وزني المستهدف (كجم)<input name="goal" type="number" min="30" max="350" step="0.1" required value="${safe(profile.goalWeight??prefs.goal??'')}"></label>
  <label class="field">الطول (سم)<input name="height" type="number" min="120" max="230" required value="${safe(prefs.height??profile.height??'')}"></label>
  <label class="field">العمر<input name="age" type="number" min="18" max="100" required value="${safe(prefs.age??profile.age??'')}"></label>
