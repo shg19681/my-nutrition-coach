@@ -57,7 +57,14 @@ const done = state.openDay === state.day
 return `<div class="card" style="margin-bottom:16px"><div class="rowbetween"><span>تمرين اليوم: ${sessionFor(dateNow()).status==='trained'?'تمرنت':sessionFor(dateNow()).status==='rest'?'راحة':'لم يُسجّل'}</span><button class="button secondary" onclick="go('training')">سجّل التمرين أو الراحة</button></div></div><section class="hero"><div><div class="tag">✦ رحلتك مستمرة</div><h2>هلا فيك، جاهز ليوم أقوى؟</h2><p>كل تسجيل صغير يقربك من هدفك.<br>اليوم ${state.day} من برنامجك الغذائي المتسلسل.</p></div><div class="round"><div><b>${state.day}/7</b>اليوم</div></div></section><div class="grid">${cardMetric('آخر وزن',fmt(w),'كجم','آخر تسجيل: '+safe(latest()?.date||'—'))}${cardMetric('الوزن المستهدف',fmt(state.profile.goalWeight),'كجم','تقدر تعدله بالإعدادات')}${cardMetric('التمارين',state.profile.trainingDays,'أيام/أسبوع','مقاومة + كارديو')}</div><div class="two" style="margin-top:18px"><div class="card"><div class="rowbetween"><h3>وجبات اليوم ${state.day}</h3><button class="button secondary" onclick="go('food')">الجدول كامل</button></div>${mealRows(state.day,true)}<div class="progress"><span style="width:${done*25}%"></span></div><div class="hint" style="margin-top:9px">أنجزت ${done} من 4 وجبات</div></div><div class="stack"><div class="card"><h3>تطور وزنك</h3>${chart()}<button class="button secondary" onclick="go('weight')">سجّل وزن اليوم</button></div><div class="card"><h3>هدفك اليومي المبدئي</h3><div class="rowbetween"><span>السعرات</span><b>${state.profile.calories} سعرة</b></div><div class="progress"><span style="width:65%"></span></div><p class="hint">هدف تخطيطي، مو استهلاك فعلي محسوب.</p><div class="rowbetween"><span>البروتين</span><b>${state.profile.protein} غ</b></div></div></div></div>`}
 function weightPage(){const arr=[...state.weights].sort((a,b)=>b.date.localeCompare(a.date));return `<div class="two"><div class="card"><h3>سجّل وزنك</h3><form onsubmit="addWeight(event)" class="formGrid"><div class="field"><label>التاريخ</label><input name="date" type="date" required value="${dateNow()}"></div><div class="field"><label>الوزن (كجم)</label><input name="weight" type="number" min="30" max="350" step="0.1" placeholder="مثال: 80" required></div><div class="full"><button class="button">حفظ الوزن</button></div></form><p class="hint">الأفضل تقيس الصبح بعد الحمام وقبل الفطور وبنفس الميزان.</p></div><div class="card"><h3>منحنى الوزن</h3>${chart()}</div></div><div class="sectionHead"><h2>سجل الوزن</h2></div><div class="card"><table class="weightList"><thead><tr><th>التاريخ</th><th>الوزن</th><th></th></tr></thead><tbody>${arr.map(x=>`<tr><td>${safe(x.date)}</td><td>${fmt(x.weight)} كجم</td><td><button class="button ghost" onclick="deleteWeight('${safe(x.date)}')">حذف</button></td></tr>`).join('')}</tbody></table></div>`}
 function legacyFoodPage(){return `<div class="card"><div class="rowbetween"><div><h3>برنامجك الغذائي المرن</h3><p class="subtle">أيام متسلسلة، مو مرتبطة بأيام الأسبوع. اضغط على أي يوم لعرض وجباته.</p></div><span class="tag">اليوم الحالي ${state.day}</span></div><div class="daytabs">${days.map((_,i)=>`<button class="${selectedDay===i+1?'active':''}" onclick="selectDay(${i+1})">اليوم ${i+1}${state.openDay===i+1?' ★':''}</button>`).join('')}</div><div class="sectionHead"><h2>وجبات اليوم ${selectedDay}</h2><button class="button ghost" onclick="openDay(${selectedDay})">${state.openDay===selectedDay?'إلغاء اليوم المفتوح':'اجعله اليوم المفتوح'}</button></div>${mealRows(selectedDay,true)}${chefSharePanel()}<div class="flex" style="margin-top:18px"><button class="button" onclick="advanceDay()">انتقل لليوم التالي ←</button><button class="button secondary" onclick="setCurrentDay(${selectedDay})">اعتمد هذا اليوم كالحالي</button></div></div><p class="notice" style="margin-top:14px">الوجبات من جدولك المصوّر. الأوزان المذكورة للدجاج واللحوم والأسماك والرز والبطاطا بعد الطبخ؛ الزيت بالغرام. السعرات والبروتين اليوميان في الإعدادات أهداف تقديرية وليسا حساباً مؤكداً لهذه الوجبات. اختر اليوم المفتوح بأي يوم يناسبك.</p>`}
-function measuresPage(){const arr=[...state.measurements].sort((a,b)=>b.date.localeCompare(a.date));return `<div class="two"><div class="card"><h3>أضف قياسات الجسم</h3><form onsubmit="addMeasures(event)" class="formGrid"><div class="field full"><label>التاريخ</label><input type="date" name="date" required value="${dateNow()}"></div>${[['waist','محيط البطن'],['chest','الصدر'],['hips','الحوض'],['arm','الذراع'],['thigh','الفخذ']].map(([n,l])=>`<div class="field"><label>${l} (سم)</label><input type="number" step="0.1" min="1" max="250" name="${n}" placeholder="اختياري"></div>`).join('')}<div class="full"><button class="button">حفظ القياسات</button></div></form></div><div class="card"><h3>آخر القياسات</h3>${arr.length?Object.entries(arr[0]).filter(([k])=>k!=='date').map(([k,v])=>`<div class="meal"><strong>${({waist:'البطن',chest:'الصدر',hips:'الحوض',arm:'الذراع',thigh:'الفخذ'})[k]}</strong><b>${fmt(v)} سم</b></div>`).join(''):'<div class="empty">ما سجلت قياسات للحين</div>'}</div></div><div class="sectionHead"><h2>سجل القياسات</h2></div><div class="card">${arr.length?arr.map(x=>`<div class="meal"><div><strong>${safe(x.date)}</strong><small>${Object.entries(x).filter(([k])=>k!=='date').map(([k,v])=>`${({waist:'البطن',chest:'الصدر',hips:'الحوض',arm:'الذراع',thigh:'الفخذ'})[k]}: ${fmt(v)} سم`).join(' · ')}</small></div><button class="button ghost" onclick="deleteMeasure('${safe(x.date)}')">حذف</button></div>`).join(''):'<div class="empty">سجّل قياساتك الأولى</div>'}</div>`}
+async function azmMoveLegacyHips(button){
+ button.disabled=true;
+ const status=button.nextElementSibling;
+ const {data,error}=await supabaseClient.rpc('azm_move_legacy_hips',{p_through:'2026-12-04'});
+ if(error){status.textContent='تعذّر النقل';button.disabled=false;return;}
+ await loadCloudMeasurements(accountId);save();status.textContent=String(data);
+}
+function measuresPage(){const arr=[...state.measurements].sort((a,b)=>b.date.localeCompare(a.date));return `<div class="two"><div class="card"><h3>أضف قياسات الجسم</h3>${new URLSearchParams(location.search).get('measurements')==='move-legacy-hips'?'<button class="button secondary" onclick="azmMoveLegacyHips(this)">انقل قياسات الحوض القديمة للخصر</button><span role="status"></span>':''}<form onsubmit="addMeasures(event)" class="formGrid"><div class="field full"><label>التاريخ</label><input type="date" name="date" required value="${dateNow()}"></div>${[['waist','محيط البطن'],['chest','الصدر'],['lowerWaist',appLanguage==='en'?'Lower waist (below the belly)':'الخصر تحت البطن'],['hips','الحوض'],['arm','الذراع'],['thigh','الفخذ']].map(([n,l])=>`<div class="field"><label>${l} (سم)</label><input type="number" step="0.1" min="1" max="250" name="${n}" placeholder="اختياري"></div>`).join('')}<div class="full"><button class="button">حفظ القياسات</button></div></form></div><div class="card"><h3>آخر القياسات</h3>${arr.length?Object.entries(arr[0]).filter(([k,v])=>k!=='date'&&v!=null).map(([k,v])=>`<div class="meal"><strong>${({waist:'البطن',chest:'الصدر',lowerWaist:appLanguage==='en'?'Lower waist':'الخصر تحت البطن',hips:'الحوض',arm:'الذراع',thigh:'الفخذ'})[k]}</strong><b>${fmt(v)} سم</b></div>`).join(''):'<div class="empty">ما سجلت قياسات للحين</div>'}</div></div><div class="sectionHead"><h2>سجل القياسات</h2></div><div class="card">${arr.length?arr.map(x=>`<div class="meal"><div><strong>${safe(x.date)}</strong><small>${Object.entries(x).filter(([k,v])=>k!=='date'&&v!=null).map(([k,v])=>`${({waist:'البطن',chest:'الصدر',lowerWaist:appLanguage==='en'?'Lower waist':'الخصر تحت البطن',hips:'الحوض',arm:'الذراع',thigh:'الفخذ'})[k]}: ${fmt(v)} سم`).join(' · ')}</small></div><button class="button ghost" onclick="deleteMeasure('${safe(x.date)}')">حذف</button></div>`).join(''):'<div class="empty">سجّل قياساتك الأولى</div>'}</div>`}
 function coachPage(){return `<div class="card"><h3>راجع برنامجك مع ChatGPT</h3><p class="subtle">سجّل بياناتك هنا، ثم ارجع لمحادثتك واطلب مراجعة التطبيق. تقدر أيضاً تنسخ الملخص وتلصقه في ChatGPT. التحليل يتم في المحادثة ضمن حدود حسابك.</p><button class="button" onclick="copyCoachSummary()">نسخ ملخصي لـChatGPT</button><p id="copyStatus" class="hint" role="status"></p><div class="field"><label for="coachSummary">ملخص بياناتك للمراجعة</label><textarea id="coachSummary" readonly rows="14">${safe(coachSummary())}</textarea></div><p class="hint">الصور لا تدخل في النص المنسوخ؛ أرفق صور الأجهزة في المحادثة عند الحاجة. لا يتم إرسال بياناتك تلقائياً.</p></div>`}
 function azmNutritionTargets(){
  const p=state.profile,prefs=azmFoodPreferencesForTargets();
@@ -218,7 +225,7 @@ async function addMeasures(e) {
   const f = new FormData(form);
   const obj = { date: f.get("date") };
 
-  for (const k of ["waist", "chest", "hips", "arm", "thigh"]) {
+  for (const k of ["waist", "chest", "lowerWaist", "hips", "arm", "thigh"]) {
     if (f.get(k) !== "") {
       const n = Number(f.get(k));
       if (!Number.isFinite(n) || n <= 0 || n > 250) {
@@ -258,11 +265,12 @@ async function addMeasures(e) {
   const record = {
     user_id: user.id,
     log_date: obj.date,
-    waist_cm: obj.waist ?? null,
-    chest_cm: obj.chest ?? null,
-    hip_cm: obj.hips ?? null,
-    arm_cm: obj.arm ?? null,
-    thigh_cm: obj.thigh ?? null
+    waist_cm: obj.waist,
+    chest_cm: obj.chest,
+    lower_waist_cm: obj.lowerWaist,
+    hip_cm: obj.hips,
+    arm_cm: obj.arm,
+    thigh_cm: obj.thigh
   };
 
   let result;
@@ -273,6 +281,7 @@ async function addMeasures(e) {
       .update({
         waist_cm: record.waist_cm,
         chest_cm: record.chest_cm,
+        lower_waist_cm: record.lower_waist_cm,
         hip_cm: record.hip_cm,
         arm_cm: record.arm_cm,
         thigh_cm: record.thigh_cm
@@ -295,10 +304,11 @@ async function addMeasures(e) {
     return;
   }
 
+  const priorMeasurement=state.measurements.find(x=>x.date===obj.date);
   state.measurements = state.measurements.filter(
     x => x.date !== obj.date
   );
-  state.measurements.push(obj);
+  state.measurements.push({...priorMeasurement,...obj});
   save();
   render();
 
@@ -606,6 +616,7 @@ async function migrateOldMeasurements() {
       log_date: item.date,
       waist_cm: item.waist ?? null,
       chest_cm: item.chest ?? null,
+      lower_waist_cm: item.lowerWaist ?? null,
       hip_cm: item.hips ?? null,
       arm_cm: item.arm ?? null,
       thigh_cm: item.thigh ?? null
@@ -633,7 +644,7 @@ async function migrateOldMeasurements() {
 async function loadCloudMeasurements(userId) {
   const { data, error } = await supabaseClient
     .from("body_measurements")
-    .select("log_date, waist_cm, chest_cm, hip_cm, arm_cm, thigh_cm")
+    .select("log_date, waist_cm, chest_cm, lower_waist_cm, hip_cm, arm_cm, thigh_cm")
     .eq("user_id", userId)
     .order("log_date", { ascending: true });
 
@@ -650,6 +661,7 @@ async function loadCloudMeasurements(userId) {
     const fields = {
       waist: row.waist_cm,
       chest: row.chest_cm,
+      lowerWaist: row.lower_waist_cm,
       hips: row.hip_cm,
       arm: row.arm_cm,
       thigh: row.thigh_cm
