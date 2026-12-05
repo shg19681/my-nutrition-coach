@@ -192,6 +192,36 @@ function azmWeeklyPlanDecision(day,goal){
  const pain=Object.entries(state.training||{}).some(([date,s])=>date>=start&&date<=end&&s.status==='trained'&&s.pain);
  return {review,start,end,prior,priorEnd,food,delta,changes,waist,mode,pain};
 }
+function azmExplainWeeklyPattern({goal,delta,waist,changes,food,training,previousTraining,previousFood}){
+ const change=(n,unit)=>(n>0?'+':'')+fmt(n)+' '+unit;
+ const weight=delta===null?insightCopy('قراءات الوزن ما تكفي لمقارنة المتوسطين.','There are too few weigh-ins to compare weekly averages.'):
+  insightCopy('فرق متوسط وزنك','Change in average weight')+' · '+change(delta,insightCopy('كجم','kg'))+'.';
+ const belly=waist?insightCopy('فرق محيط البطن','Waist change')+' · '+change(waist.delta,insightCopy('سم','cm'))+'.':
+  insightCopy('ما عندنا قياس بطن في الأسبوعين للمقارنة.','There is no comparable waist measurement across the two weeks.');
+ const fatGoal=goal==='fat',muscleGoal=goal==='muscle';
+ let meaning=insightCopy('اتجاه الوزن والقياسات يحتاج بيانات أكثر عشان نحكم على التقدم نحو هدفك.','More weight and measurement data is needed to assess progress toward your goal.');
+ if(delta!==null){
+  if(fatGoal&&delta<0&&waist?.delta<0)meaning=insightCopy('الوزن والبطن نازلين مع بعض، وهذا اتجاه يتماشى مع هدف نزول الدهون.','Weight and waist are both decreasing, a direction consistent with your fat-loss goal.');
+  else if(fatGoal&&waist?.delta<0&&delta===0)meaning=insightCopy('متوسط الوزن ثابت ومحيط البطن نازل. القياسات تبين تقدم بمحيط البطن حتى لو الميزان ثابت.','Average weight is steady and waist is smaller. Your waist measurement shows progress while the scale is steady.');
+  else if(fatGoal&&delta<0)meaning=insightCopy('نزول متوسط الوزن ماشي باتجاه هدفك. قياس البطن ما يؤكد نفس الاتجاه في هالمراجعة.','Average weight is moving toward your goal. Waist measurements do not confirm the same direction in this review.');
+  else if(fatGoal&&waist&&delta>=0&&waist.delta>=0)meaning=insightCopy('هالأسبوع ما بان نزول في متوسط الوزن أو محيط البطن. المقارنة تبين إن التقدم بهالمؤشرين للحين مو واضح.','Neither average weight nor waist fell this week. These two indicators do not show clear progress yet.');
+  else if(muscleGoal&&delta>0)meaning=insightCopy('متوسط وزنك ارتفع. عشان نفهم إذا التقدم يخدم هدف العضلات، نقارنه مع أداء المقاومة والقياسات.','Average weight rose. Resistance performance and measurements give context for your muscle-gain goal.');
+  else if(muscleGoal&&delta<0)meaning=insightCopy('متوسط الوزن نازل مع هدف بناء العضلات. سجل الأحمال والتكرارات يساعدنا نفهم إذا أداء المقاومة يتحسن بنفس الفترة.','Average weight fell while your goal is muscle gain. Load and rep logs help show whether strength performance improved over the same period.');
+ }
+ const other=changes.filter(x=>x!==waist&&x.delta!==0).map(x=>safe(x.label)+' '+change(x.delta,insightCopy('سم','cm'))).join(' · ');
+ const foodStats=food.available?insightCopy('سجلت من الخطة','Logged from the plan')+' '+fmt(food.checked)+'/'+fmt(food.available)+'.':
+  insightCopy('ما فيه وجبات خطة متاحة للمقارنة.','There are no planned meals to compare.');
+ const foodTrend=food.adherence!==null&&previousFood.adherence!==null?insightCopy('تغطية التسجيل هالأسبوع مقابل اللي قبله','Log coverage this week versus last')+' '+fmt(Math.round(food.adherence*100))+'% / '+fmt(Math.round(previousFood.adherence*100))+'%.':'';
+ const activity=insightCopy('مقاومة','Strength')+' '+fmt(training.strengthDays)+' / '+fmt(previousTraining.strengthDays)+' · '+insightCopy('دقايق الكارديو','Cardio minutes')+' '+fmt(training.cardioMinutes)+' / '+fmt(previousTraining.cardioMinutes)+'.';
+ return `<h4>${insightCopy('شنو تعني أرقامك؟','What do your numbers mean?')}</h4>
+ <p>${weight} ${belly}</p><p>${meaning}</p>
+ ${other?`<p>${insightCopy('تغيّرات القياسات الثانية','Other measurement changes')} · ${other}</p>`:''}
+ <p class="hint">${insightCopy('الميزان والمتر يبيّنون الاتجاه، وما يحددون كمية الدهون أو العضلات اللي تغيّرت.','The scale and tape show trends. They cannot quantify changes in fat or muscle.')}</p>
+ <h4>${insightCopy('شنو يبين نمط أسبوعك؟','What does your weekly pattern show?')}</h4>
+ <p>${foodStats} ${foodTrend} ${insightCopy('هذي تغطية تسجيل الوجبات. الأكل اللي ما تسجّل ما يدخل بالحسبة.','This is meal log coverage. Unlogged food is outside the estimate.')}</p>
+ <p>${insightCopy('مسجل هالأسبوع / الأسبوع اللي قبله','Logged this week / prior week')} · ${activity}</p>
+ <p class="hint">${insightCopy('المقارنة عن الأكل والتمرين المسجلين. النوم والضغط والحركة خارج النادي تحتاج بياناتها عشان نعرف دورها.','The comparison covers logged meals and workouts. Sleep, stress and movement outside the gym require their own data.')}</p>`;
+}
 function insightPlanReview(date){
  const goal=azmGymGoalSettings({}).primary;
  const {start,prior,priorEnd,food,delta,changes,waist,mode}=azmWeeklyPlanDecision(addDate(date,1),goal);
@@ -237,6 +267,7 @@ function insightPlanReview(date){
  return `<div class="card insight-weekly"><h3>${insightCopy('مراجعة آخر ٧ أيام مكتملة','Review of the last 7 completed days')}</h3>
  <p><bdi>${safe(start)} – ${safe(date)}</bdi> · ${insightCopy('مقارنة بالأيام السبعة اللي قبلها','Compared with the preceding seven days')}</p>
  ${goals[goal]?`<p>${insightCopy('هدفك','Your goal')} · ${insightCopy(...goals[goal])}</p>`:''}
+ ${azmExplainWeeklyPattern({goal,delta,waist,changes,food,training,previousTraining:insightWeeklyStats(prior,priorEnd),previousFood:insightFoodWeeklyStats(prior,priorEnd)})}
  <h4>${insightCopy('خطة الأكل القادمة','Next food plan')}</h4><p>${fmt(food.checked)}/${fmt(food.available)} ${count} · ${insightCopy('فرق متوسط الوزن','Average weight change')} ${delta===null?insightCopy('بيانات غير كافية','Insufficient data'):fmt(delta)+' '+kg}</p>
  ${changes.length?`<p>${changes.map(x=>safe(x.label)+' '+fmt(x.delta)+' '+insightCopy('سم','cm')).join(' · ')}</p>`:''}<p>${foodChange}</p>
  <h4>${insightCopy('خطة التمرين القادمة','Next workout plan')}</h4><p>${fmt(training.strengthDays)} ${insightCopy('أيام مقاومة','strength days')} · ${fmt(training.cardioMinutes)} ${insightCopy('دقيقة كارديو','cardio minutes')}</p>
