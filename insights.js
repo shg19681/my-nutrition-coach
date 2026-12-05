@@ -261,12 +261,25 @@ function azmLifestyleAssessment(date,{goal,delta,waist,food,training}){
   :fast?insightCopy('النزول المسجّل أسرع من المعدل التدريجي المعتاد. لا تشدّد الخطة من قراءة أسبوع واحد.','The recorded drop is faster than a typical gradual pace. Avoid tightening your plan based on one week.')
   :fat&&delta!==null?insightCopy('التقدم هالأسبوع مو واضح من الوزن والقياسات. قارن أكثر من أسبوع وراجع التسجيل قبل ما تغيّر الكميات أو التمرين.','Progress is unclear this week. Compare multiple weeks and review your logs before changing food or training.')
   :insightCopy('النتيجة تعتمد على الهدف وكمية البيانات. الوزن والقياسات بروحهم ما يحكمون على بناء العضلات أو تحسن اللياقة.','The assessment depends on your goal and available data. Weight and measurements alone cannot establish muscle gain or improved fitness.');
+ const trackedFood=food.available>0&&food.completeDays>=2;
+ const trainingTarget=Number(state.profile.trainingDays)||0;
+ const foodVerdict=onTrack?insightCopy('اتجاه الوزن والقياسات يدعم استمرار الأكل الحالي هالأسبوع.','Weight and measurements support keeping the current food plan this week.')
+  :fast?insightCopy('لا تقلّل الأكل أكثر بناءً على هالنزول. راجع القراءات أول.','Avoid reducing food further based on this drop. Review the readings first.')
+  :fat&&delta!==null&&trackedFood&&waist?.delta>=0&&delta>=0?insightCopy('إذا تكرر ثبات الوزن والبطن، راجع الحصص والتزامك بالخطة قبل تعديل الجدول.','If weight and waist remain steady, review portions and plan adherence before adjusting.')
+  :insightCopy('ما بان من هالمقارنة سبب واضح لتغيير الأكل.','This comparison does not show a clear reason to change the food plan.');
+ const workoutVerdict=trainingTarget?training.strengthDays>=trainingTarget
+  ?insightCopy('وصلت عدد أيام المقاومة المخطّط. نتيجة الوزن بروحها ما تستدعي زيادة التمرين.','You met the planned number of strength days. Weight alone does not call for more training.')
+  :insightCopy('المقاومة المسجّلة أقل من عدد الأيام المخطّط. راجع إذا فيه حصص ما تسجّلت أو ما قدرت تكملها.','Logged strength days are below plan. Check whether any sessions were missed or simply not logged.')
+  :training.strengthDays?insightCopy('فيه مقاومة مسجّلة. تقدّم التمرين يبان من الأحمال والتكرارات، والميزان يوضح اتجاه الوزن.','Strength sessions are logged. Loads and reps show training progress, while the scale shows weight trends.')
+  :insightCopy('ما فيه حصة مقاومة مسجّلة بهالفترة عشان نقارن التمرين بالخطة.','There are no logged strength sessions in this period to compare with the plan.');
  const candidates=[stored.sleep==='lower'&&insightCopy('نوم أقل من المعتاد','less sleep than usual'),stored.movement==='lower'&&insightCopy('حركة يومية أقل','less daily movement'),stored.openDay==='higher'&&insightCopy('أكل أكثر في اليوم المفتوح','more food on the open day'),stored.stress==='higher'&&insightCopy('ضغط يومي أعلى','more daily stress')].filter(Boolean);
  const missing=pairs.filter(([key])=>!stored[key]).map(([,names])=>insightCopy(...names));
  return `<h4>${insightCopy('هل ماشي صح على هدفك؟','Are you on track for your goal?')}</h4><p><strong>${verdict}</strong></p>
  <p>${insightCopy('النتيجة مبنية على اتجاه الوزن والقياسات مع سجلك. سجلت','The assessment uses your weight, measurements and logs. You recorded')} ${fmt(food.checked)}/${fmt(food.available)} ${insightCopy('وجبة من الخطة و','planned meals and')} ${fmt(training.strengthDays)} ${insightCopy('أيام مقاومة.','strength days.')}</p>
+ <p><strong>${insightCopy('الأكل','Food')}</strong> · ${foodVerdict}</p>
+ <p><strong>${insightCopy('التمرين','Training')}</strong> · ${workoutVerdict}</p>
  ${!onTrack&&candidates.length?`<p>${insightCopy('أشياء تغيّرت عندك وتستاهل المراجعة','Changes worth reviewing')} · ${candidates.join(en?', ':'، ')}.</p>`:''}
- ${missing.length?`<p class="hint">${insightCopy('ما نقدر نقيّم هالجوانب قبل تسجيلها','These areas need logs before they can be assessed')} · ${missing.join(en?', ':'، ')}.</p>`:''}
+ ${missing.length?`<p class="hint">${insightCopy('ما نقدر نعرف دور هالجوانب بدون تسجيلها','The contribution of these areas is unknown without logs')} · ${missing.join(en?', ':'، ')}.</p>`:''}
  <details><summary>${insightCopy('تسجيل نمط الحياة للأسبوع','Record this week’s lifestyle')}</summary><form class="formGrid" onsubmit="azmSaveLifestyleReview(event,'${safe(date)}')">
  ${pairs.map(([key,names])=>`<label class="field">${insightCopy(...names)}<select name="${key}">${Object.entries(options).filter(([value])=>value!=='none'||key==='openDay').map(([value,label])=>`<option value="${value}"${(stored[key]||'')===value?' selected':''}>${insightCopy(...label)}</option>`).join('')}</select></label>`).join('')}
  <div class="full"><button class="button">${insightCopy('حفظ نمط الأسبوع','Save weekly lifestyle')}</button><p role="status" class="hint"></p></div></form></details>`;
