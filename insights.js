@@ -192,6 +192,19 @@ function azmWeeklyPlanDecision(day,goal){
  const pain=Object.entries(state.training||{}).some(([date,s])=>date>=start&&date<=end&&s.status==='trained'&&s.pain);
  return {review,start,end,prior,priorEnd,food,delta,changes,waist,mode,pain};
 }
+function azmLiveMeasurementReview(){
+ const en=appLanguage==='en',cm=en?'cm':'سم';
+ const fields={waist:['محيط البطن','Waist'],lowerWaist:['الخصر تحت البطن','Lower waist'],hips:['الحوض','Hips'],chest:['الصدر','Chest'],arm:['الذراع','Arm'],thigh:['الفخذ','Thigh']};
+ const records=(state.measurements||[]).filter(m=>m.date<=dateNow()).sort((a,b)=>b.date.localeCompare(a.date));
+ const entries=Object.entries(fields).flatMap(([key,names])=>{
+  const [latest,previous]=records.filter(m=>Number(m[key])>0);
+  if(!latest)return [];
+  const difference=previous?Number((latest[key]-previous[key]).toFixed(1)):null;
+  const comparison=previous?(difference>0?'+':'')+fmt(difference)+' '+cm+' '+insightCopy('مقارنة بقياس','since')+' '+safe(previous.date):insightCopy('أول قياس مسجّل','First recorded reading');
+  return `<li>${insightCopy(...names)} · ${fmt(latest[key])} ${cm} <bdi>${safe(latest.date)}</bdi> · ${comparison}</li>`;
+ });
+ return entries.length?`<h4>${insightCopy('آخر قياساتك المسجّلة','Latest recorded measurements')}</h4><ul>${entries.join('')}</ul>`:'';
+}
 function azmExplainWeeklyPattern({goal,delta,waist,changes,food,training,previousTraining,previousFood}){
  const change=(n,unit)=>(n>0?'+':'')+fmt(n)+' '+unit;
  const weight=delta===null?insightCopy('قراءات الوزن ما تكفي لمقارنة المتوسطين.','There are too few weigh-ins to compare weekly averages.'):
@@ -268,6 +281,7 @@ function insightPlanReview(date){
  <p><bdi>${safe(start)} – ${safe(date)}</bdi> · ${insightCopy('مقارنة بالأيام السبعة اللي قبلها','Compared with the preceding seven days')}</p>
  ${goals[goal]?`<p>${insightCopy('هدفك','Your goal')} · ${insightCopy(...goals[goal])}</p>`:''}
  ${azmExplainWeeklyPattern({goal,delta,waist,changes,food,training,previousTraining:insightWeeklyStats(prior,priorEnd),previousFood:insightFoodWeeklyStats(prior,priorEnd)})}
+ ${azmLiveMeasurementReview()}
  <h4>${insightCopy('خطة الأكل القادمة','Next food plan')}</h4><p>${fmt(food.checked)}/${fmt(food.available)} ${count} · ${insightCopy('فرق متوسط الوزن','Average weight change')} ${delta===null?insightCopy('بيانات غير كافية','Insufficient data'):fmt(delta)+' '+kg}</p>
  ${changes.length?`<p>${changes.map(x=>safe(x.label)+' '+fmt(x.delta)+' '+insightCopy('سم','cm')).join(' · ')}</p>`:''}<p>${foodChange}</p>
  <h4>${insightCopy('خطة التمرين القادمة','Next workout plan')}</h4><p>${fmt(training.strengthDays)} ${insightCopy('أيام مقاومة','strength days')} · ${fmt(training.cardioMinutes)} ${insightCopy('دقيقة كارديو','cardio minutes')}</p>
