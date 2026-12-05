@@ -1012,7 +1012,17 @@ async function azmCreateWeeklyDraft(date,prefs,status,first){
  if(prefs.allergens?.length||prefs.allergyOther){status.textContent='بما إن عندك حساسية، جهّز مسودة يدوية وراجع المكونات والملصقات قبل الاعتماد.';return;}
  if(azmDessertCount(prefs)&&!azmMatchedRecipes(prefs,'dessert').length&&!prefs.foods.some(id=>azmFoods[id]?.group==='fruit')){status.textContent=azmCookCopy('اختَر فاكهة من المكونات عشان عزم يجهّز لك حلى، أو اختَر بدون حلى.','Select a fruit so AZM can include a dessert, or choose No dessert.');return;}
  const progress=azmMealProgress(prefs,key);
- const effective={...prefs,weight:progress.weight,training:progress.training,progress,keptTargets:progress.keptTargets};
+ const review=azmWeeklyPlanDecision(key<dateNow()?key:dateNow(),azmGymGoalSettings({}).primary);
+ const prior=Object.entries(state.mealWeeks||{}).filter(([date,week])=>date<key&&week.status==='approved'&&week.preferences?.goal===prefs.goal)
+  .sort(([a],[b])=>b.localeCompare(a))[0]?.[1];
+ const previousTargets=prior?.preferences?.keptTargets||(prior?.preferences?azmCalorieTargets(prior.preferences):null);
+ let keptTargets=progress.keptTargets;
+ if(Number.isFinite(previousTargets?.training)&&Number.isFinite(previousTargets?.rest)){
+  const shift=review.mode==='reduce'?-100:review.mode==='increase'?100:0;
+  const adjust=value=>Math.max(1500,Math.min(4000,value+shift));
+  keptTargets={training:adjust(previousTargets.training),rest:adjust(previousTargets.rest)};
+ }
+ const effective={...prefs,weight:progress.weight,training:progress.training,progress,keptTargets};
  const draft=buildAzmMealWeek(key,effective,state.mealWeeks);
  if(!draft){status.textContent='اختياراتك ما تكفي لتجهيز هالعدد بأطباق متنوعة. عدّل التفضيلات وزِد الأطباق أو خفّض العدد.';return;}
  if(first||!state.profile?.azmFoodPreferences)azmStoreFoodPreferences(prefs);
