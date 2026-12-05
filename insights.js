@@ -30,7 +30,7 @@ function insightWeeklyStats(start,end){
  const days=Array.from({length:7},(_,i)=>addDate(start,i)).filter(d=>d<=end),sessions=days.map(d=>state.training?.[d]).filter(Boolean);
  const groups=[...new Set(sessions.flatMap(s=>[...(s.groups||[]),...(s.exercises||[]).map(x=>x.group)].filter(Boolean)))];
  const cardioTypes=[...new Set(sessions.flatMap(s=>cardioActivitiesFor(s).map(a=>a.type).filter(Boolean)))];
- return {strengthDays:days.filter(d=>(state.training?.[d]?.exercises||[]).length).length,cardioMinutes:sessions.reduce((n,s)=>n+insightSessionCardio(s),0),loggedDays:sessions.length,trainedDays:sessions.filter(s=>s.status==='trained').length,restDays:7-sessions.filter(s=>s.status==='trained').length,inferredRestDays:7-sessions.filter(s=>s.status==='trained'||s.status==='rest').length,groups,cardioTypes};
+ return {strengthDays:days.filter(d=>state.training?.[d]?.status==='trained'&&azmSessionExercises(state.training[d]).length).length,cardioMinutes:sessions.reduce((n,s)=>n+insightSessionCardio(s),0),loggedDays:sessions.length,trainedDays:sessions.filter(s=>s.status==='trained').length,restDays:7-sessions.filter(s=>s.status==='trained').length,inferredRestDays:7-sessions.filter(s=>s.status==='trained'||s.status==='rest').length,groups,cardioTypes};
 }
 function insightFoodWeeklyStats(start,end){
  const days=Array.from({length:7},(_,i)=>addDate(start,i)).filter(d=>d<=end).map(insightMealData),plannedDays=days.filter(d=>d.week?.status==='approved'&&d.rows.length&&!d.isOpen),checked=plannedDays.reduce((n,d)=>n+d.doneCount,0),available=plannedDays.reduce((n,d)=>n+d.rows.length,0),loggedCalories=plannedDays.reduce((n,d)=>n+d.logged,0),loggedDays=plannedDays.filter(d=>d.doneCount>0).length;
@@ -187,14 +187,20 @@ function insightPlanReview(date){
  const waist=changes.find(x=>x.label===insightCopy('محيط البطن','waist'));
  const goal=azmGymGoalSettings({}).primary;
  const goals={fat:['نزول الدهون والوزن','Fat and weight loss'],muscle:['بناء العضلات','Muscle gain'],strength:['زيادة القوة','Strength'],endurance:['تحسين التحمّل','Endurance'],mobility:['تحسين الحركة','Mobility'],health:['الصحة العامة','General fitness']};
- const foodChange=delta===null||food.completeDays<2?insightCopy('خطة الأكل بتبقى على كمياتها الحالية إلى أن تتوفر وجبات وقراءات وزن كافية للمقارنة.','The food plan will keep its current portions until there are enough meal logs and weigh-ins to compare.')
-  :goal==='fat'&&delta>=0&&waist&&waist.delta>=0?insightCopy('الخطة القادمة بتراجع تقليل كميات بعض الحصص لأن متوسط الوزن ومحيط البطن ما نزلوا مع الوجبات المسجلة.','The next food plan will consider smaller portions because average weight and waist did not fall alongside the logged meals.')
-  :goal==='muscle'&&delta<0?insightCopy('الخطة القادمة بتراجع زيادة بعض الحصص لأن متوسط الوزن نزل وهدفك بناء العضلات.','The next food plan will consider larger portions because average weight fell and your goal is muscle gain.')
-  :insightCopy('الخطة القادمة بتثبّت الحصص حالياً وتراجع متوسط الوزن والقياسات مع تسجيل الأكل في المقارنة التالية.','The next food plan will keep portions steady for now and reassess weight, measurements, and food logs in the next comparison.');
+ const missing=[];
+ if(delta===null)missing.push(insightCopy('قراءتين وزن على الأقل بكل أسبوع','at least two weigh-ins in each week'));
+ if(food.completeDays<2)missing.push(insightCopy('تسجيل كل وجبات الخطة في يومين على الأقل','two days with all planned meals logged'));
+ if(goal==='fat'&&delta!==null&&delta>=0&&!waist)missing.push(insightCopy('قياس محيط البطن في الأسبوعين','waist measurements in both weeks'));
+ const reducePortions=goal==='fat'&&delta>=0&&waist?.delta>=0;
+ const increasePortions=goal==='muscle'&&delta<0;
+ const foodChange=missing.length?insightCopy('الاقتراح: تثبيت الحصص. للمقارنة نحتاج ','Proposal: keep portions steady. The comparison needs ')+missing.join(insightCopy('، و',' and '))+'.'
+  :reducePortions?insightCopy('الاقتراح: تقليل بعض الحصص في الجدول القادم. متوسط الوزن ومحيط البطن ما نزلوا مقارنة بالأسبوع السابق.','Proposal: reduce some portions next week. Average weight and waist did not fall compared with the prior week.')
+  :increasePortions?insightCopy('الاقتراح: زيادة بعض الحصص في الجدول القادم. متوسط وزنك نزل وهدفك بناء العضلات.','Proposal: increase some portions next week. Average weight fell and your goal is muscle gain.')
+  :insightCopy('الاقتراح: تثبيت الحصص للأسبوع القادم. البيانات الحالية ما تبيّن حاجة لتغيير الكميات باتجاه هدفك.','Proposal: maintain portions next week. Current data does not indicate a portion change for your goal.');
  function latestExercises(from,to){
   const result=new Map();
   Object.entries(state.training||{}).filter(([d,s])=>d>=from&&d<=to&&s.status==='trained').sort(([a],[b])=>a.localeCompare(b)).forEach(([,s])=>{
-   for(const x of s.exercises||[])if(x.name&&Number(x.sets)>0&&Number(x.reps)>0&&Number.isFinite(Number(x.weight)))result.set(JSON.stringify([x.name,x.device||'']),{x,pain:Boolean(s.pain)});
+   for(const x of azmSessionExercises(s))if(x.name&&Number(x.sets)>0&&Number(x.reps)>0&&Number.isFinite(Number(x.weight)))result.set(JSON.stringify([x.name,x.device||'']),{x,pain:Boolean(s.pain)});
   });
   return result;
  }
@@ -209,6 +215,14 @@ function insightPlanReview(date){
   const figures=e=>[e.weight,e.sets,e.reps].map(n=>fmt(Number(n))).join(' / ');
   return `<li><strong>${safe(tr(x.name))}</strong> · <bdi>${old?figures(old)+' ← ':''}${figures(x)}</bdi>. ${direction}</li>`;
  });
+ const countReview=(from,to)=>Object.entries(state.training||{}).filter(([d,s])=>d>=from&&d<=to&&s.status==='trained').map(([,s])=>({count:azmSessionExercises(s).length,pain:Boolean(s.pain)})).filter(s=>s.count>0);
+ const currentSessions=countReview(start,date),previousSessions=countReview(prior,priorEnd);
+ const mean=rows=>rows.length?rows.reduce((total,s)=>total+s.count,0)/rows.length:null;
+ const currentCount=mean(currentSessions),previousCount=mean(previousSessions);
+ const workoutChange=!currentSessions.length?insightCopy('ما فيه حصة مقاومة محفوظة ضمن تواريخ هالمراجعة.','No saved strength sessions fall within this review period.')
+  :currentSessions.some(s=>s.pain)?insightCopy('الاقتراح: حجم تمرين أقل للحركات اللي تسجّل معها ألم، ومراجعتها قبل أي زيادة.','Proposal: reduce volume for movements associated with logged pain and review them before increasing.')
+  :previousCount===null?insightCopy('الاقتراح: نفس عدد التمارين بالحصة إلى أن تتوفر حصة سابقة للمقارنة.','Proposal: keep the same exercise count per session until a prior session is available.')
+  :insightCopy('الاقتراح: نفس عدد التمارين بالحصة حالياً. مراجعة زيادة الحمل أو التكرارات تكون لكل تمرين حسب أدائه وهدفك.','Proposal: keep the current exercise count per session. Review load or rep increases individually based on performance and your goal.');
  const count=insightCopy('وجبات مسجلة','logged meals'),kg=insightCopy('كجم','kg');
  return `<div class="card insight-weekly"><h3>${insightCopy('مراجعة آخر ٧ أيام مكتملة','Review of the last 7 completed days')}</h3>
  <p><bdi>${safe(start)} – ${safe(date)}</bdi> · ${insightCopy('مقارنة بالأيام السبعة اللي قبلها','Compared with the preceding seven days')}</p>
@@ -216,7 +230,8 @@ function insightPlanReview(date){
  <h4>${insightCopy('خطة الأكل القادمة','Next food plan')}</h4><p>${fmt(food.checked)}/${fmt(food.available)} ${count} · ${insightCopy('فرق متوسط الوزن','Average weight change')} ${delta===null?insightCopy('بيانات غير كافية','Insufficient data'):fmt(delta)+' '+kg}</p>
  ${changes.length?`<p>${changes.map(x=>safe(x.label)+' '+fmt(x.delta)+' '+insightCopy('سم','cm')).join(' · ')}</p>`:''}<p>${foodChange}</p>
  <h4>${insightCopy('خطة التمرين القادمة','Next workout plan')}</h4><p>${fmt(training.strengthDays)} ${insightCopy('أيام مقاومة','strength days')} · ${fmt(training.cardioMinutes)} ${insightCopy('دقيقة كارديو','cardio minutes')}</p>
- ${moves.length?`<p class="hint">${insightCopy('الأرقام بالترتيب: الوزن بالكيلو، الجولات، التكرارات.','Numbers in order: load in kg, sets, reps.')}</p><ul>${moves.join('')}</ul>`:`<p>${insightCopy('ما فيه جولات وتكرارات مسجلة كفاية لمراجعة زيادة الأحمال.','There are not enough logged sets and reps to review load increases.')}</p>`}
+ ${currentCount!==null?`<p>${insightCopy('متوسط التمارين بالحصة','Average exercises per session')} · ${fmt(currentCount)}${previousCount!==null?' / '+fmt(previousCount)+' '+insightCopy('الأسبوع السابق','prior week'):''}</p>`:''}<p>${workoutChange}</p>
+ ${moves.length?`<p class="hint">${insightCopy('الأرقام بالترتيب: الوزن بالكيلو، الجولات، التكرارات.','Numbers in order: load in kg, sets, reps.')}</p><ul>${moves.join('')}</ul>`:`<p>${insightCopy('ما فيه تمارين فيها جولات وتكرارات صالحة لمقارنة الأحمال ضمن هالفترة.','No exercises in this period have sets and reps available for comparing loads.')}</p>`}
  <p class="hint">${insightCopy('هذه مراجعة للتغييرات المقترحة للخطط القادمة.','This review describes proposed changes for upcoming plans.')}</p></div>`;
 }
 const insightReviewDays=[
