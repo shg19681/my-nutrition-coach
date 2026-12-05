@@ -235,6 +235,42 @@ function azmExplainWeeklyPattern({goal,delta,waist,changes,food,training,previou
  <p>${insightCopy('مسجل هالأسبوع / الأسبوع اللي قبله','Logged this week / prior week')} · ${activity}</p>
  <p class="hint">${insightCopy('المقارنة عن الأكل والتمرين المسجلين. النوم والضغط والحركة خارج النادي تحتاج بياناتها عشان نعرف دورها.','The comparison covers logged meals and workouts. Sleep, stress and movement outside the gym require their own data.')}</p>`;
 }
+const azmLifestyleFields={
+ sleep:['النوم','Sleep'],movement:['الحركة خارج النادي','Movement outside the gym'],
+ openDay:['كمية الأكل في اليوم المفتوح','Food on your open day'],stress:['الضغط اليومي','Daily stress']
+};
+async function azmSaveLifestyleReview(event,date){
+ event.preventDefault();
+ const form=event.currentTarget,values=new FormData(form);
+ const all=state.profile.weeklyLifestyle??={};
+ all[date]=Object.fromEntries(Object.keys(azmLifestyleFields).map(key=>[key,String(values.get(key)||'')]));
+ save();
+ const ok=await saveCloudSettings();
+ if(ok===true)render();
+ else form.querySelector('[role=status]').textContent=insightCopy('انحفظ على هالجهاز. تعذّرت المزامنة.','Saved on this device. Sync was unavailable.');
+}
+function azmLifestyleAssessment(date,{goal,delta,waist,food,training}){
+ const stored=state.profile.weeklyLifestyle?.[date]||{};
+ const options={'':['غير مسجّل','Not recorded'],usual:['مثل المعتاد','Usual'],lower:['أقل من المعتاد','Less than usual'],higher:['أكثر من المعتاد','More than usual'],none:['ما كان عندي يوم مفتوح','No open day']};
+ const en=appLanguage==='en';
+ const pairs=Object.entries(azmLifestyleFields);
+ const fat=goal==='fat';
+ const onTrack=fat&&delta!==null&&((delta<=-0.2&&delta>=-0.9&&(!waist||waist.delta<=0))||(Math.abs(delta)<0.2&&waist?.delta<0));
+ const fast=fat&&delta!==null&&delta<-0.9;
+ const verdict=onTrack?insightCopy('اتجاهك مناسب لهدف نزول الدهون. خلك على نمطك الحالي هالأسبوع وراجع الاتجاه الأسبوع الياي.','Your trend is consistent with fat loss. Keep your current routine this week and review the trend next week.')
+  :fast?insightCopy('النزول المسجّل أسرع من المعدل التدريجي المعتاد. لا تشدّد الخطة من قراءة أسبوع واحد.','The recorded drop is faster than a typical gradual pace. Avoid tightening your plan based on one week.')
+  :fat&&delta!==null?insightCopy('التقدم هالأسبوع مو واضح من الوزن والقياسات. قارن أكثر من أسبوع وراجع التسجيل قبل ما تغيّر الكميات أو التمرين.','Progress is unclear this week. Compare multiple weeks and review your logs before changing food or training.')
+  :insightCopy('النتيجة تعتمد على الهدف وكمية البيانات. الوزن والقياسات بروحهم ما يحكمون على بناء العضلات أو تحسن اللياقة.','The assessment depends on your goal and available data. Weight and measurements alone cannot establish muscle gain or improved fitness.');
+ const candidates=[stored.sleep==='lower'&&insightCopy('نوم أقل من المعتاد','less sleep than usual'),stored.movement==='lower'&&insightCopy('حركة يومية أقل','less daily movement'),stored.openDay==='higher'&&insightCopy('أكل أكثر في اليوم المفتوح','more food on the open day'),stored.stress==='higher'&&insightCopy('ضغط يومي أعلى','more daily stress')].filter(Boolean);
+ const missing=pairs.filter(([key])=>!stored[key]).map(([,names])=>insightCopy(...names));
+ return `<h4>${insightCopy('هل ماشي صح على هدفك؟','Are you on track for your goal?')}</h4><p><strong>${verdict}</strong></p>
+ <p>${insightCopy('النتيجة مبنية على اتجاه الوزن والقياسات مع سجلك. سجلت','The assessment uses your weight, measurements and logs. You recorded')} ${fmt(food.checked)}/${fmt(food.available)} ${insightCopy('وجبة من الخطة و','planned meals and')} ${fmt(training.strengthDays)} ${insightCopy('أيام مقاومة.','strength days.')}</p>
+ ${!onTrack&&candidates.length?`<p>${insightCopy('أشياء تغيّرت عندك وتستاهل المراجعة','Changes worth reviewing')} · ${candidates.join(en?', ':'، ')}.</p>`:''}
+ ${missing.length?`<p class="hint">${insightCopy('ما نقدر نقيّم هالجوانب قبل تسجيلها','These areas need logs before they can be assessed')} · ${missing.join(en?', ':'، ')}.</p>`:''}
+ <details><summary>${insightCopy('تسجيل نمط الحياة للأسبوع','Record this week’s lifestyle')}</summary><form class="formGrid" onsubmit="azmSaveLifestyleReview(event,'${safe(date)}')">
+ ${pairs.map(([key,names])=>`<label class="field">${insightCopy(...names)}<select name="${key}">${Object.entries(options).filter(([value])=>value!=='none'||key==='openDay').map(([value,label])=>`<option value="${value}"${(stored[key]||'')===value?' selected':''}>${insightCopy(...label)}</option>`).join('')}</select></label>`).join('')}
+ <div class="full"><button class="button">${insightCopy('حفظ نمط الأسبوع','Save weekly lifestyle')}</button><p role="status" class="hint"></p></div></form></details>`;
+}
 function insightPlanReview(date){
  const goal=azmGymGoalSettings({}).primary;
  const {start,prior,priorEnd,food,delta,changes,waist,mode}=azmWeeklyPlanDecision(addDate(date,1),goal);
@@ -281,6 +317,7 @@ function insightPlanReview(date){
  <p><bdi>${safe(start)} – ${safe(date)}</bdi> · ${insightCopy('مقارنة بالأيام السبعة اللي قبلها','Compared with the preceding seven days')}</p>
  ${goals[goal]?`<p>${insightCopy('هدفك','Your goal')} · ${insightCopy(...goals[goal])}</p>`:''}
  ${azmExplainWeeklyPattern({goal,delta,waist,changes,food,training,previousTraining:insightWeeklyStats(prior,priorEnd),previousFood:insightFoodWeeklyStats(prior,priorEnd)})}
+ ${azmLifestyleAssessment(date,{goal:goal||(Number(state.profile.goalWeight)>0&&Number(latest()?.weight)>Number(state.profile.goalWeight)?'fat':''),delta,waist,food,training})}
  ${azmLiveMeasurementReview()}
  <h4>${insightCopy('خطة الأكل القادمة','Next food plan')}</h4><p>${fmt(food.checked)}/${fmt(food.available)} ${count} · ${insightCopy('فرق متوسط الوزن','Average weight change')} ${delta===null?insightCopy('بيانات غير كافية','Insufficient data'):fmt(delta)+' '+kg}</p>
  ${changes.length?`<p>${changes.map(x=>safe(x.label)+' '+fmt(x.delta)+' '+insightCopy('سم','cm')).join(' · ')}</p>`:''}<p>${foodChange}</p>
