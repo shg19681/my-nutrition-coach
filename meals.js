@@ -33,7 +33,23 @@ function azmMealDisplayTitle(meal,rows){
  const changed=rows.filter(row=>row.name.trim()!==tr(row.original.name).trim());
  if(!changed.length)return azmMealText(meal,'title');
  const ingredients=[...new Set([rows[0].name,...changed.map(row=>row.name)])];
- return (meal.label?tr(meal.label)+' – ':'')+ingredients.join(appLanguage==='en'?', ':'، ');
+ const prefix=meal.label?tr(meal.label):azmMealText(meal,'title').match(/^(.+?) [–—] /)?.[1];
+ return (prefix?prefix+' – ':'')+ingredients.join(appLanguage==='en'?', ':'، ');
+}
+function azmEffectiveMealParts(meal,date,mi,swaps){
+ return parseMealIngredients(meal).map((original,i)=>{
+  const swap=swaps?.[swapKey(date,mi,i)],food=swap&&azmFoods[swap.catalogId];
+  return {original,name:food?tr(azmFoodName(food)):swap?.name||tr(original.name),grams:swap?.amount??original.amount};
+ });
+}
+function azmCookingNoteTitles(day,date,swaps){
+ const titles=new Map((day.meals||[]).map((meal,i)=>[
+  azmMealText(meal,'title'),azmMealDisplayTitle(meal,azmEffectiveMealParts(meal,date,i,swaps))
+ ]));
+ return azmMealText(day,'recipe').split('\n').map(line=>{
+  const end=line.indexOf(':');
+  return end>=0&&titles.has(line.slice(0,end))?titles.get(line.slice(0,end))+line.slice(end):line;
+ }).join('\n');
 }
 function datedMealRows(key,index,checks=true,collapsible=false){const w=getMealWeek(key),date=addDate(key,index);if(azmIsOpen(w,index))return '<div class="empty">يوم مفتوح</div>';const meals=datedMeals(key,index);const cards=meals.map((m,i)=>{const c=mealRowsCalories(date,i,m,w.status==='approved'||(collapsible&&w.status==='draft'));const title=safe(azmMealDisplayTitle(m,c.rows)),detail=safe(azmMealText(m,'detail'));
  const recipeOptions=collapsible&&w.status==='draft'&&m.parts?azmNamedDishPicker(m,w,index,i,key)+azmRecipeChoices(m,index,i,key):'';
@@ -284,14 +300,11 @@ function azmCookVideoUrl(raw){
  }catch{return '';}
 }
 function azmCookMeal(weekKey,index,mealIndex,meal,swaps){
- const title=azmMealText(meal,'title');
  const rawDetail=String(azmMealText(meal,'detail')||'');
  const prep=rawDetail.split(/\|\s*(?:التحضير|Preparation)\s*:/i)[1]?.trim();
  const date=addDate(weekKey,index);
- const parts=parseMealIngredients(meal).map((ingredient,i)=>{
-  const swap=swaps?.[swapKey(date,mealIndex,i)], food=swap&&azmFoods[swap.catalogId];
-  return {name:tr(food?azmFoodName(food):swap?.name||ingredient.name),grams:swap?.amount??ingredient.amount};
- });
+ const parts=azmEffectiveMealParts(meal,date,mealIndex,swaps);
+ const title=azmMealDisplayTitle(meal,parts);
  const savedIngredients=rawDetail.split(/\|\s*(?:التحضير|Preparation)\s*:/i)[0].trim();
  const hasSwap=parts.some((_,i)=>swaps?.[swapKey(date,mealIndex,i)]);
  const guide=azmCookRecipes.find(item=>item.match.test(title))||azmCookRecipes.find(item=>item.match.test(parts.map(p=>p.name).join(' ')));
@@ -319,7 +332,7 @@ function azmCookWeek(entry){
   const open=azmIsOpen(week,index);
   const content=open?`<p>${azmCookCopy('يوم مفتوح · ما فيه تحضير','Open day · No preparation')}</p>`:
    (day?.meals||[]).map((meal,i)=>azmCookMeal(key,index,i,meal,entry.swaps)).join('')+
-   (day?.recipe?azmCookCard(azmCookCopy('ملاحظات طبخ اليوم','Cooking notes'),`<p style="white-space:pre-wrap">${safe(day.recipe)}</p>`):'');
+   (day?.recipe?azmCookCard(azmCookCopy('ملاحظات طبخ اليوم','Cooking notes'),`<p style="white-space:pre-wrap">${safe(azmCookingNoteTitles(day,addDate(key,index),entry.swaps))}</p>`):'');
   return azmCookCard(safe(tr(name))+' · '+safe(addDate(key,index)),content,false);
  }).join('');
 }
@@ -465,11 +478,11 @@ async function saveMealEdits(e,index,key=selectedWeek){
 }
 async function changeWeekOpen(index){const w=editWeek(selectedWeek);if(azmIsOpen(w,index))return;w.open=index;w.status='draft';await saveMealState();render();}
 async function approveMealWeek(){const week=getMealWeek(selectedWeek);if(!week||weekNames.some((_,i)=>!azmIsOpen(week,i)&&(!datedMeals(selectedWeek,i).length||datedMeals(selectedWeek,i).some(meal=>!meal.detail.trim()))))return alert('عبّ مقادير كل أيام الخطة قبل الاعتماد.');if(!confirm('اعتماد الوجبات والكميات واليوم المفتوح لهذا الأسبوع بعد مراجعتها؟'))return;const approved=editWeek(selectedWeek);approved.nutritionTargets??=azmNutritionTargets();approved.status='approved';await saveMealState();render();}
-function datedChefMessageSource(){const w=getMealWeek(selectedWeek);return `جدول ${selectedWeek} إلى ${addDate(selectedWeek,6)} معتمد.\nالأيام المفتوحة: ${azmOpenDays(w).map(i=>dateLabel(addDate(selectedWeek,i))).join('، ')||'ما فيه'}.\n\n`+weekNames.map((name,i)=>{const date=addDate(selectedWeek,i);return `${name} ${date}\n`+(azmIsOpen(w,i)?'يوم مفتوح':datedMeals(selectedWeek,i).map((m,mi)=>{const swaps=parseMealIngredients(m).map((x,ii)=>{const sw=state.mealSwaps?.[swapKey(date,mi,ii)];return sw?`${x.name}: يستبدل بـ ${sw.name} ${sw.amount} غ (≈ ${Math.round(sw.amount*sw.kcal100/100)} سعرة)`:''}).filter(Boolean);return azmMealText(m,'title')+': '+azmMealText(m,'detail')+(swaps.length?'\nبدائل معتمدة: '+swaps.join('؛ '):'')}).join('\n'))}).join('\n\n');}
+function datedChefMessageSource(){const w=getMealWeek(selectedWeek);return `جدول ${selectedWeek} إلى ${addDate(selectedWeek,6)} معتمد.\nالأيام المفتوحة: ${azmOpenDays(w).map(i=>dateLabel(addDate(selectedWeek,i))).join('، ')||'ما فيه'}.\n\n`+weekNames.map((name,i)=>{const date=addDate(selectedWeek,i);return `${name} ${date}\n`+(azmIsOpen(w,i)?'يوم مفتوح':datedMeals(selectedWeek,i).map((m,mi)=>{const swaps=parseMealIngredients(m).map((x,ii)=>{const sw=state.mealSwaps?.[swapKey(date,mi,ii)];return sw?`${x.name}: يستبدل بـ ${sw.name} ${sw.amount} غ (≈ ${Math.round(sw.amount*sw.kcal100/100)} سعرة)`:''}).filter(Boolean);return azmMealDisplayTitle(m,azmEffectiveMealParts(m,date,mi,state.mealSwaps))+': '+azmMealText(m,'detail')+(swaps.length?'\nبدائل معتمدة: '+swaps.join('؛ '):'')}).join('\n'))}).join('\n\n');}
 function azmDailyCooking(week,index,key){
  const day=week?.days[azmSourceIndex(week,index)];
  if(!day||azmIsOpen(week,index))return '';
- return `<details><summary>طريقة تحضير وجبات اليوم</summary><p style="white-space:pre-wrap">${safe(azmMealText(day,'recipe'))}</p>
+ return `<details><summary>طريقة تحضير وجبات اليوم</summary><p style="white-space:pre-wrap">${safe(azmCookingNoteTitles(day,addDate(key,index),state.mealSwaps))}</p>
  <details><summary>${appLanguage==='en'?'Edit cooking notes':'تعديل ملاحظات الطبخ'}</summary>${mealEditor(week,index,null,key)}</details></details>`;
 }
 function dashboard(){
