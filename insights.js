@@ -184,7 +184,7 @@ function azmWeeklyPlanDecision(day,goal){
  const food=insightFoodWeeklyStats(start,end);
  const now=insightWeightAverage(start,end),before=insightWeightAverage(prior,priorEnd);
  const delta=now.readings.length>=2&&before.readings.length>=2?Number((now.average-before.average).toFixed(1)):null;
- const changes=insightMeasurementChanges(start,end,prior,priorEnd);
+ const changes=insightMeasurementChanges(addDate(start,1),review,addDate(prior,1),start);
  const waist=changes.find(x=>x.label===insightCopy('محيط البطن','waist'));
  const mode=delta===null||food.completeDays<2?'hold':
   goal==='fat'&&delta>=0&&waist?.delta>=0?'reduce':
