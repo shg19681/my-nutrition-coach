@@ -178,21 +178,31 @@ function insightDayCard(date){
  const advice=insightTrainingAdvice(date,session);
  return `<details class="daily-insight"><summary><strong>${safe(dateLabel(date))}</strong><span>${safe(foodShort)}</span><span>${safe(trainShort)}</span><span>${safe(weightShort)}</span><span class="insight-chevron">⌄</span></summary><div class="daily-insight-body"><section><h4>${insightCopy('الأكل','Food')}</h4><p>${foodAnalysis}</p><p class="hint">${insightCopy('قارن الوجبات المسجلة بالهدف اليومي المبدئي','Compare logged meals with your initial daily target')}: ${fmt(state.profile.calories)} ${insightCopy('سعرة.','kcal.')}</p></section><section><h4>${insightCopy('التمرين','Workout')}</h4><p>${trainingAnalysis}</p><p>${advice}</p></section><section><h4>${insightCopy('الوزن','Weight')}</h4><p>${weightAnalysis}</p><p class="hint">${insightCopy('قراءة يوم واحد تتأثر بالماء والطعام. تابع الاتجاه الأسبوعي بدل الحكم على نزول الدهون من تغير يومي.','A single reading is affected by water and food. Follow the weekly trend instead of judging fat loss from one day.')}</p></section></div></details>`;
 }
-function insightPlanReview(date){
- const start=addDate(date,-6),prior=addDate(start,-7),priorEnd=addDate(start,-1);
- const food=insightFoodWeeklyStats(start,date),training=insightWeeklyStats(start,date);
- const now=insightWeightAverage(start,date),before=insightWeightAverage(prior,addDate(date,-7));
+function azmWeeklyPlanDecision(day,goal){
+ const review=insightReviewAnchor(day,insightReviewWeekday());
+ const end=addDate(review,-1),start=addDate(end,-6),prior=addDate(start,-7),priorEnd=addDate(start,-1);
+ const food=insightFoodWeeklyStats(start,end);
+ const now=insightWeightAverage(start,end),before=insightWeightAverage(prior,priorEnd);
  const delta=now.readings.length>=2&&before.readings.length>=2?Number((now.average-before.average).toFixed(1)):null;
- const changes=insightMeasurementChanges(start,date,prior,addDate(date,-7));
+ const changes=insightMeasurementChanges(start,end,prior,priorEnd);
  const waist=changes.find(x=>x.label===insightCopy('محيط البطن','waist'));
+ const mode=delta===null||food.completeDays<2?'hold':
+  goal==='fat'&&delta>=0&&waist?.delta>=0?'reduce':
+  goal==='muscle'&&delta<0?'increase':'hold';
+ const pain=Object.entries(state.training||{}).some(([date,s])=>date>=start&&date<=end&&s.status==='trained'&&s.pain);
+ return {review,start,end,prior,priorEnd,food,delta,changes,waist,mode,pain};
+}
+function insightPlanReview(date){
  const goal=azmGymGoalSettings({}).primary;
+ const {start,prior,priorEnd,food,delta,changes,waist,mode}=azmWeeklyPlanDecision(addDate(date,1),goal);
+ const training=insightWeeklyStats(start,date);
  const goals={fat:['نزول الدهون والوزن','Fat and weight loss'],muscle:['بناء العضلات','Muscle gain'],strength:['زيادة القوة','Strength'],endurance:['تحسين التحمّل','Endurance'],mobility:['تحسين الحركة','Mobility'],health:['الصحة العامة','General fitness']};
  const missing=[];
  if(delta===null)missing.push(insightCopy('قراءتين وزن على الأقل بكل أسبوع','at least two weigh-ins in each week'));
  if(food.completeDays<2)missing.push(insightCopy('تسجيل كل وجبات الخطة في يومين على الأقل','two days with all planned meals logged'));
  if(goal==='fat'&&delta!==null&&delta>=0&&!waist)missing.push(insightCopy('قياس محيط البطن في الأسبوعين','waist measurements in both weeks'));
- const reducePortions=goal==='fat'&&delta>=0&&waist?.delta>=0;
- const increasePortions=goal==='muscle'&&delta<0;
+ const reducePortions=mode==='reduce';
+ const increasePortions=mode==='increase';
  const foodChange=missing.length?insightCopy('الاقتراح: تثبيت الحصص. للمقارنة نحتاج ','Proposal: keep portions steady. The comparison needs ')+missing.join(insightCopy('، و',' and '))+'.'
   :reducePortions?insightCopy('الاقتراح: تقليل بعض الحصص في الجدول القادم. متوسط الوزن ومحيط البطن ما نزلوا مقارنة بالأسبوع السابق.','Proposal: reduce some portions next week. Average weight and waist did not fall compared with the prior week.')
   :increasePortions?insightCopy('الاقتراح: زيادة بعض الحصص في الجدول القادم. متوسط وزنك نزل وهدفك بناء العضلات.','Proposal: increase some portions next week. Average weight fell and your goal is muscle gain.')
