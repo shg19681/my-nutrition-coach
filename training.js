@@ -1333,9 +1333,11 @@ function azmGymPlan(draft,firstWeek,introLevel){
   cardioMin=Math.min(cardioMin,cardioMax);
  }
  const rest=easy?'٦٠–١٢٠':goal?.rest??'٦٠–١٢٠';
- const requestedSets=easy?2:goal?.sets??3;
+ const day=trainingDate||dateNow();
+ const review=typeof azmWeeklyPlanDecision==='function'&&!sessionFor(day).completed?azmWeeklyPlanDecision(day<dateNow()?day:dateNow(),goals.primary):null;
+ const requestedSets=easy?2:Math.max(1,(goal?.sets??3)-(review?.pain?1:0));
  const limit=budget?Math.max(1,Math.floor((budget-5-cardioMax-(mobility&&goals.primary!=='mobility'?3:0))/(requestedSets*(goals.primary==='strength'&&!easy?3:2)))):8;
- const recommendations=names.slice(0,Math.min(limit,routines.length===1?6:8)).map(name=>azmGymRowsByName.get(name)).filter(Boolean);
+ const recommendations=names.slice(0,Math.min(limit,(routines.length===1?6:8)-(review?.pain&&!easy?1:0))).map(name=>azmGymRowsByName.get(name)).filter(Boolean);
  const moves=[...recommendations,...draft.moves];
  const legs=moves.some(item=>item.group==='أرجل');
  const options=azmGymCatalog['لياقة'];
@@ -1343,7 +1345,7 @@ function azmGymPlan(draft,firstWeek,introLevel){
  if(!goal&&!budget&&!easy)[cardioMin,cardioMax]=legs?[10,15]:moves.length?[12,20]:[15,25];
  const time=cardioMin===cardioMax?fmt(cardioMax):fmt(cardioMin)+'–'+fmt(cardioMax);
  const reps=easy?[8,12]:goal?.reps??[8,12];
- return {moves,cardio,time,legs,easy,goals,mobility,cardioFirst,rest,reps,sets:requestedSets};
+ return {moves,cardio,time,legs,easy,goals,mobility,cardioFirst,rest,reps,sets:requestedSets,review};
 }
 function azmGymPreviewVideo(form){
  const f=form.elements, name=f.gymCustomName.value.trim(), device=f.gymCustomDevice.value.trim();
@@ -1608,8 +1610,8 @@ function azmGymPlanner(){
 
  </form></details>`;
 }
-function azmGymPreviousCheck(key,date){
- const previous=Object.entries(state.training||{}).filter(([day,session])=>day<date&&session.completed&&session.gymPlan?.checks?.[key]?.done).sort(([a],[b])=>b.localeCompare(a))[0];
+function azmGymPreviousCheck(key,date,from='',through=date){
+ const previous=Object.entries(state.training||{}).filter(([day,session])=>day<date&&day>=from&&day<=through&&session.completed&&session.gymPlan?.checks?.[key]?.done).sort(([a],[b])=>b.localeCompare(a))[0];
  if(!previous||previous[1].pain)return null;
  return previous[1].gymPlan.checks[key];
 }
@@ -1627,8 +1629,10 @@ function azmGymPlanHtml(draft,firstWeek,introLevel){
   const reps=row.prescription?.reps??(timed?'١٥–٣٠ ثانية':fmt(p.reps[0])+'–'+fmt(p.reps[1]));
   const key=custom?'custom:'+id:'library:'+row[1];
   const checked=draft.checks[key]||{};
-  const previous=timed||custom||p.easy||!p.goals.primary?null:azmGymPreviousCheck(key,trainingDate||dateNow());
-  const canProgress=previous?.comfortable&&Number(previous.weight)>0&&Number(previous.sets)>=sets&&Number(previous.reps)>=p.reps[1];
+  const today=trainingDate||dateNow();
+  const previous=timed||custom||p.easy||!p.goals.primary||!p.review||p.review.pain?null:azmGymPreviousCheck(key,today,p.review.start,p.review.end);
+  const baseline=previous?azmGymPreviousCheck(key,today,p.review.prior,p.review.priorEnd):null;
+  const canProgress=baseline&&previous?.comfortable&&Number(previous.weight)>=Number(baseline.weight)&&Number(previous.sets)>=Number(baseline.sets)&&Number(previous.reps)>=Number(baseline.reps)&&Number(previous.weight)>0&&Number(previous.sets)>=sets&&Number(previous.reps)>=p.reps[1];
   const weight=checked.weight??row.prescription?.weight??'';
   const actualReps=checked.reps??row.prescription?.reps??'';
   const actualSets=checked.sets??row.prescription?.sets??'';
