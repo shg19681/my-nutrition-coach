@@ -36,6 +36,12 @@ function azmFreeFoodPage(){
  <p class="hint">${label('الأسماء في قاعدة USDA غالباً بالإنجليزي. اختَر النيّ أو المطبوخ حسب الوزن اللي سجلته.','USDA food names are usually in English. Match raw or cooked to how you weighed it.')}</p>
  </form>
  ${azmFreeRecipeCatalog()}
+ <details><summary>${label('المكونات المتوفرة مباشرة','Built-in ingredients')}</summary>
+ <div class="flex">
+ <button type="button" class="button secondary" onclick="azmFreeBrowseIngredients('rice')">${label('الأرز','Rice')}</button>
+ <button type="button" class="button secondary" onclick="azmFreeBrowseIngredients('vegetables')">${label('الخضار','Vegetables')}</button>
+ <button type="button" class="button secondary" onclick="azmFreeBrowseIngredients('leafy greens')">${label('الورقيات','Leafy greens')}</button>
+ </div></details>
  <div data-free-results aria-live="polite"></div>
  <details><summary>${label('إضافة من الملصق الغذائي','Add from a nutrition label')}</summary>
  <form class="formGrid" onsubmit="azmFreeAddPart(event)">
@@ -96,6 +102,23 @@ const azmFreeVegetables=[
  {name:'Cauliflower, raw',arName:'قرنبيط نيّ',calories:25,protein:1.92,source:'USDA SR',sourceId:11135},
  {name:'Zucchini, includes skin, raw',arName:'كوسا نيّة',calories:17,protein:1.21,source:'USDA SR',sourceId:11477}
 ];
+const azmFreeRice=[
+ {name:'White long-grain rice, cooked, plain',arName:'رز أبيض طويل الحبة مطبوخ سادة',calories:130,protein:2.69,source:'USDA SR',sourceId:20045},
+ {name:'Brown long-grain rice, cooked, plain',arName:'رز بني طويل الحبة مطبوخ سادة',calories:123,protein:2.74,source:'USDA SR',sourceId:20037},
+ {name:'White long-grain rice, dry',arName:'رز أبيض طويل الحبة نيّ (وزن جاف)',calories:365,protein:7.13,source:'USDA SR',sourceId:20044}
+];
+const azmFreeRiceQueries=new Map([
+ ...['rice','رايس','ارز','رز','الرز','الارز','عيش','basmati rice','بسمتي','رز بسمتي','ارز بسمتي'].map(query=>[query,azmFreeRice]),
+ ...['رز ابيض','ارز ابيض','white rice','cooked white rice','رز مطبوخ','cooked rice','رز ابيض مطبوخ'].map(query=>[query,azmFreeRice.slice(0,1)]),
+ ...['رز بني','ارز بني','brown rice','cooked brown rice'].map(query=>[query,azmFreeRice.slice(1,2)]),
+ ...['رز ني','ارز ني','رز جاف','raw rice','dry rice','uncooked rice'].map(query=>[query,azmFreeRice.slice(2)])
+]);
+function azmFreeBrowseIngredients(query){
+ const form=document.querySelector('form[onsubmit="azmFreeSearch(event)"]');
+ form.elements.query.value=query;
+ form.requestSubmit();
+ document.querySelector('[data-free-results]')?.scrollIntoView({block:'nearest'});
+}
 const azmFreeRecipeGroups=[
  ['إيراني','Iranian',[
   ['مرق شبزي','Ghormeh sabzi','سبزي|قرمه سبزي','خضرة:leafy greens|لحم:lamb|فاصوليا:kidney beans|زيت:vegetable oil'],
@@ -200,8 +223,9 @@ async function azmFreeSearch(event){
  const kebab=/^(كباب|كفت[هة]|kebabs?)$/i.test(original)&&(!type||type==='Branded');
  const green=/^(خضره|ورقيات|خضار ورقيه|leafy greens)$/.test(recipeKey);
  const vegetables=/^(خضار|الخضار|خضروات|الخضروات|vegetables?|veggies)$/.test(recipeKey);
- if(green||vegetables){
-  azmFreeResults=green?azmFreeGreens:azmFreeVegetables;
+ const rice=azmFreeRiceQueries.get(recipeKey);
+ if(green||vegetables||rice){
+  azmFreeResults=rice||(green?azmFreeGreens:azmFreeVegetables);
   azmFreeShowResults(out);
   return;
  }
