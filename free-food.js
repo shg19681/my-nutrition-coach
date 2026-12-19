@@ -66,31 +66,53 @@ function azmFreeRenderParts(){
  const parts=document.querySelector('[data-free-parts]');
  if(parts)parts.innerHTML=azmFreePartsHtml();
 }
+const azmFreeArabicSearch=[
+ [/كباب.*دجاج|دجاج.*كباب/,'chicken kebab'],
+ [/كباب.*غنم|كباب.*خروف|كباب.*لحم|كباب|كفت[هة]/,'kebab'],
+ [/برياني.*دجاج|دجاج.*برياني/,'chicken biryani'],
+ [/برياني/,'biryani'],[/شاورما/,'shawarma'],[/فلافل/,'falafel'],[/حمص/,'hummus'],
+ [/عدس/,'lentils'],[/تمر/,'dates'],[/رز|ارز|أرز|عيش/,'rice']
+];
+const azmKebabReference={
+ name:'Beef kebabs, Mediterranean recipe',arName:'كباب لحم بقري',
+ category:'USDA FDC 2478214',brand:'Wal-Mart Stores, Inc.',
+ calories:196,protein:17,source:'USDA FDC',sourceId:2478214
+};
+function azmFreeShowResults(out){
+ out.innerHTML=azmFreeResults.map((food,index)=>`<form class="meal" onsubmit="azmFreeAddPart(event,${index})">
+  <div><strong>${safe(azmFreeCopy(food.arName||food.name,food.name))}</strong><small>${safe([food.category,food.brand].filter(Boolean).join(' · '))} · ${azmFreeNumbers(food)} / 100 g</small></div>
+  <label class="field">${azmFreeCopy('الوزن بالغرام','Weight in grams')}<input name="grams" type="number" min="0.1" max="30000" step="0.1" required></label>
+  <button class="button secondary">${azmFreeCopy('أضف','Add')}</button></form>`).join('')||azmFreeCopy('ما لقينا نتيجة بالسعرات والبروتين. جرّب اسم ثاني أو أدخل بيانات الملصق.','No result with both nutrients. Try another name or enter the label values.');
+}
 async function azmFreeSearch(event){
  event.preventDefault();
  const data=new FormData(event.currentTarget),out=document.querySelector('[data-free-results]');
  const id=++azmFreeSearchId;
+ const original=String(data.get('query')).trim();
+ const query=azmFreeArabicSearch.find(([pattern])=>pattern.test(original))?.[1]||original;
+ const type=data.get('type');
+ const kebab=/^(كباب|كفت[هة]|kebabs?)$/i.test(original)&&(!type||type==='Branded');
+ azmFreeResults=kebab?[azmKebabReference]:[];
+ if(kebab)azmFreeShowResults(out);
+ else out.textContent=azmFreeCopy('جاري البحث…','Searching…');
  const request=new URL('https://api.nal.usda.gov/fdc/v1/foods/search');
- request.search=new URLSearchParams({api_key:'DEMO_KEY',query:String(data.get('query')).trim(),pageSize:'18'});
- if(data.get('type'))request.searchParams.set('dataType',data.get('type'));
- out.textContent=azmFreeCopy('جاري البحث…','Searching…');
+ request.search=new URLSearchParams({api_key:'DEMO_KEY',query,pageSize:'18'});
+ if(type)request.searchParams.set('dataType',type);
  try{
   const response=await fetch(request);
   if(!response.ok)throw Error('Catalog request failed');
   const payload=await response.json();
   if(id!==azmFreeSearchId||!out.isConnected)return;
-  azmFreeResults=(payload.foods||[]).flatMap(food=>{
+  const results=(payload.foods||[]).flatMap(food=>{
    const nutrient=(...ids)=>food.foodNutrients?.find(n=>ids.includes(n.nutrientId))?.value;
    const calories=nutrient(1008)??nutrient(2048,2047),protein=nutrient(1003);
    return typeof food.description==='string'&&Number.isFinite(calories)&&Number.isFinite(protein)
     ?[{name:food.description,category:String(food.foodCategory||food.dataType||''),brand:String(food.brandName||food.brandOwner||''),calories,protein,source:'USDA FDC',sourceId:food.fdcId}]:[];
   });
-  out.innerHTML=azmFreeResults.map((food,index)=>`<form class="meal" onsubmit="azmFreeAddPart(event,${index})">
-  <div><strong>${safe(food.name)}</strong><small>${safe([food.category,food.brand].filter(Boolean).join(' · '))} · ${azmFreeNumbers(food)} / 100 g</small></div>
-  <label class="field">${azmFreeCopy('الوزن بالغرام','Weight in grams')}<input name="grams" type="number" min="0.1" max="30000" step="0.1" required></label>
-  <button class="button secondary">${azmFreeCopy('أضف','Add')}</button></form>`).join('')||azmFreeCopy('ما لقينا نتيجة بالسعرات والبروتين. جرّب اسم ثاني أو أدخل بيانات الملصق.','No result with both nutrients. Try another name or enter the label values.');
+  azmFreeResults=[...azmFreeResults,...results.filter(food=>!kebab||food.sourceId!==azmKebabReference.sourceId)];
+  azmFreeShowResults(out);
  }catch{
-  if(id===azmFreeSearchId&&out.isConnected)out.textContent=azmFreeCopy('البحث غير متاح الحين. تقدر تضيف من الملصق الغذائي.','Search is temporarily unavailable. You can enter nutrition label values.');
+  if(id===azmFreeSearchId&&out.isConnected&&!azmFreeResults.length)out.textContent=azmFreeCopy('البحث غير متاح الحين. تقدر تضيف من الملصق الغذائي.','Search is temporarily unavailable. You can enter nutrition label values.');
  }
 }
 function azmFreeAddPart(event,index){
@@ -99,7 +121,7 @@ function azmFreeAddPart(event,index){
  const food=index===undefined?{name:String(data.get('name')).trim(),calories:Number(data.get('calories')),protein:Number(data.get('protein')),source:'Label'}:azmFreeResults[index];
  const grams=Number(data.get('grams'));
  if(!food?.name||!Number.isFinite(grams)||grams<=0)return;
- azmFreeParts.push({...food,grams});
+ azmFreeParts.push({...food,name:azmFreeCopy(food.arName||food.name,food.name),grams});
  event.currentTarget.reset();
  azmFreeRenderParts();
 }
