@@ -3,6 +3,7 @@ let azmFreeDate='';
 let azmFreeParts=[];
 let azmFreeResults=[];
 let azmFreeSearchId=0;
+let azmFreeRecipeName='';
 
 function azmFreeJournal(){
  return state.freeFood||={};
@@ -57,7 +58,7 @@ function azmFreePartsHtml(){
  <button type="button" class="button ghost" onclick="azmFreeParts.splice(${index},1);azmFreeRenderParts()">${azmFreeCopy('شيل المكوّن','Remove ingredient')}</button></li>`).join('')}</ul>
  <p>${azmFreeNumbers(azmFreeNutrition(azmFreeParts))}</p>
  <form class="formGrid" onsubmit="azmFreeSaveEntry(event)">
- <label class="field">${azmFreeCopy('اسم الوجبة أو الوصفة','Meal or recipe name')}<input name="dish" maxlength="120" placeholder="${azmFreeCopy('مثال: برياني دجاج','Example: Chicken biryani')}"></label>
+ <label class="field">${azmFreeCopy('اسم الوجبة أو الوصفة','Meal or recipe name')}<input name="dish" maxlength="120" value="${safe(azmFreeRecipeName)}" placeholder="${azmFreeCopy('مثال: برياني دجاج','Example: Chicken biryani')}"></label>
  <label class="field">${azmFreeCopy('وزن الطبخة النهائي بالغرام (اختياري)','Final cooked recipe weight in grams (optional)')}<input name="yield" type="number" min="0.1" max="30000" step="0.1"></label>
  <label class="field">${azmFreeCopy('الكمية اللي أكلتها بالغرام من الطبخة','Grams eaten from the cooked recipe')}<input name="portion" type="number" min="0.1" max="30000" step="0.1"></label>
  <button class="button">${azmFreeCopy('سجّل الوجبة','Log meal')}</button><p class="hint" role="status"></p></form>`;
@@ -67,6 +68,8 @@ function azmFreeRenderParts(){
  if(parts)parts.innerHTML=azmFreePartsHtml();
 }
 const azmFreeArabicSearch=[
+ [/سبانخ/,'spinach raw'],[/بقدونس|معدنوس/,'parsley fresh'],[/كزبرة|كزبره/,'cilantro raw'],
+ [/ورقيات|خضرة|خضره|خضار ورقية/,'leafy greens'],
  [/كباب.*دجاج|دجاج.*كباب/,'chicken kebab'],
  [/كباب.*غنم|كباب.*خروف|كباب.*لحم|كباب|كفت[هة]/,'kebab'],
  [/برياني.*دجاج|دجاج.*برياني/,'chicken biryani'],
@@ -78,9 +81,21 @@ const azmKebabReference={
  category:'USDA FDC 2478214',brand:'Wal-Mart Stores, Inc.',
  calories:196,protein:17,source:'USDA FDC',sourceId:2478214
 };
+const azmFreeGreens=[
+ {name:'Spinach, raw',arName:'سبانخ نيّة',calories:23,protein:2.86,source:'USDA SR',sourceId:11457},
+ {name:'Parsley, fresh',arName:'بقدونس طازج',calories:36,protein:2.97,source:'USDA SR',sourceId:11297},
+ {name:'Cilantro leaves, raw',arName:'كزبرة خضراء نيّة',calories:23,protein:2.13,source:'USDA SR',sourceId:11165}
+];
+function azmFreeStartHerbStew(){
+ azmFreeRecipeName=azmFreeCopy('مرق شبزي','Ghormeh sabzi');
+ const form=document.querySelector('form[onsubmit="azmFreeSearch(event)"]');
+ form.elements.query.value=azmFreeCopy('خضرة','leafy greens');
+ form.elements.type.value='';
+ form.requestSubmit();
+}
 function azmFreeShowResults(out){
  out.innerHTML=azmFreeResults.map((food,index)=>`<form class="meal" onsubmit="azmFreeAddPart(event,${index})">
-  <div><strong>${safe(azmFreeCopy(food.arName||food.name,food.name))}</strong><small>${safe([food.category,food.brand].filter(Boolean).join(' · '))} · ${azmFreeNumbers(food)} / 100 g</small></div>
+  <div><strong>${safe(azmFreeCopy(food.arName||food.name,food.name))}</strong><small>${safe([food.category||food.source,food.brand].filter(Boolean).join(' · '))} · ${azmFreeNumbers(food)} / 100 g</small></div>
   <label class="field">${azmFreeCopy('الوزن بالغرام','Weight in grams')}<input name="grams" type="number" min="0.1" max="30000" step="0.1" required></label>
   <button class="button secondary">${azmFreeCopy('أضف','Add')}</button></form>`).join('')||azmFreeCopy('ما لقينا نتيجة بالسعرات والبروتين. جرّب اسم ثاني أو أدخل بيانات الملصق.','No result with both nutrients. Try another name or enter the label values.');
 }
@@ -90,10 +105,19 @@ async function azmFreeSearch(event){
  const id=++azmFreeSearchId;
  const original=String(data.get('query')).trim();
  const query=azmFreeArabicSearch.find(([pattern])=>pattern.test(original))?.[1]||original;
+ if(/شبزي|سبزي|ghormeh|gormeh/i.test(original)){
+  azmFreeResults=[];
+  out.innerHTML=`<div class="meal"><div><strong>${azmFreeCopy('مرق شبزي','Ghormeh sabzi')}</strong>
+  <small>${azmFreeCopy('احسبها كوصفة: أضف الخضرة واللحم والزيت والفاصوليا إذا استخدمتها. بعدها سجّل وزن القدر بعد الطبخ ووزن حصتك.','Build a recipe from your herbs, meat, oil and beans if used. Then enter the cooked batch weight and your portion.')}</small></div>
+  <button type="button" class="button secondary" onclick="azmFreeStartHerbStew()">${azmFreeCopy('ابدأ وصفة مرق شبزي','Start ghormeh sabzi recipe')}</button></div>`;
+  return;
+ }
  const type=data.get('type');
  const kebab=/^(كباب|كفت[هة]|kebabs?)$/i.test(original)&&(!type||type==='Branded');
- azmFreeResults=kebab?[azmKebabReference]:[];
- if(kebab)azmFreeShowResults(out);
+ const green=/^(خضرة|خضره|ورقيات|خضار ورقية|leafy greens)$/i.test(original);
+ const greens=!type||type==='Foundation,SR Legacy'?azmFreeGreens.filter(food=>green||food.arName.startsWith(original)||food.name.toLowerCase().startsWith(original.toLowerCase())):[];
+ azmFreeResults=kebab?[azmKebabReference]:greens;
+ if(azmFreeResults.length)azmFreeShowResults(out);
  else out.textContent=azmFreeCopy('جاري البحث…','Searching…');
  const request=new URL('https://api.nal.usda.gov/fdc/v1/foods/search');
  request.search=new URLSearchParams({api_key:'DEMO_KEY',query,pageSize:'18'});
@@ -139,6 +163,7 @@ async function azmFreeSaveEntry(event){
  const parts=azmFreeParts.map(part=>({...part,grams:part.grams*multiplier}));
  (days[date]??=[]).push({name:String(data.get('dish')).trim()||parts.map(part=>part.name).join(' + '),parts});
  azmFreeParts=[];
+ azmFreeRecipeName='';
  await azmSaveFreeFood();
 }
 async function azmFreeRemove(index){
