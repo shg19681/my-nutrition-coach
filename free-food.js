@@ -35,6 +35,7 @@ function azmFreeFoodPage(){
  <button class="button secondary">${label('بحث بمكتبة USDA','Search USDA catalog')}</button>
  <p class="hint">${label('الأسماء في قاعدة USDA غالباً بالإنجليزي. اختَر النيّ أو المطبوخ حسب الوزن اللي سجلته.','USDA food names are usually in English. Match raw or cooked to how you weighed it.')}</p>
  </form>
+ ${azmFreeRecipeCatalog()}
  <div data-free-results aria-live="polite"></div>
  <details><summary>${label('إضافة من الملصق الغذائي','Add from a nutrition label')}</summary>
  <form class="formGrid" onsubmit="azmFreeAddPart(event)">
@@ -86,12 +87,82 @@ const azmFreeGreens=[
  {name:'Parsley, fresh',arName:'بقدونس طازج',calories:36,protein:2.97,source:'USDA SR',sourceId:11297},
  {name:'Cilantro leaves, raw',arName:'كزبرة خضراء نيّة',calories:23,protein:2.13,source:'USDA SR',sourceId:11165}
 ];
-function azmFreeStartHerbStew(){
- azmFreeRecipeName=azmFreeCopy('مرق شبزي','Ghormeh sabzi');
+const azmFreeRecipeGroups=[
+ ['إيراني','Iranian',[
+  ['مرق شبزي','Ghormeh sabzi','سبزي|قرمه سبزي','خضرة:leafy greens|لحم:lamb|فاصوليا:kidney beans|زيت:vegetable oil'],
+  ['زرشك بولو بالدجاج','Zereshk polo with chicken','زرشك|زرشک','رز:basmati rice|دجاج:chicken|زرشك:dried barberries|زيت:vegetable oil'],
+  ['جوجه كباب','Joojeh kebab','جوجه|جوجة','دجاج:chicken breast|ليمون:lemon juice|روب:plain yogurt|زيت:vegetable oil'],
+  ['كباب كوبيده','Koobideh kebab','كوبيده|كوبيدة','لحم غنم مفروم:ground lamb|لحم بقري مفروم:ground beef|بصل:onion'],
+  ['قيمه','Gheymeh stew','قيمة|قیمه','لحم:lamb|حمص مجروش:yellow split peas|بطاطس:potatoes|معجون طماطم:tomato paste|زيت:vegetable oil'],
+  ['ماهيچه','Lamb shank','ماهيجه|ماهيجة','موزات غنم:lamb shank|بصل:onion|زيت:vegetable oil'],
+  ['ته چين','Tahchin','ته تشين|تهچین','رز:basmati rice|دجاج:chicken|روب:plain yogurt|بيض:egg|زيت:vegetable oil'],
+  ['فسنجون','Fesenjan','فسنجان','دجاج:chicken|جوز:walnuts|دبس رمان:pomegranate molasses']
+ ]],
+ ['كويتي','Kuwaiti',[
+  ['مجبوس دجاج','Chicken machboos','مجبوس دياي|مكبوس دجاج','رز:basmati rice|دجاج:chicken|بصل:onion|زيت:vegetable oil'],
+  ['مجبوس لحم','Lamb machboos','مكبوس لحم','رز:basmati rice|لحم غنم:lamb|بصل:onion|زيت:vegetable oil'],
+  ['مطبق زبيدي','Zubaidi fish with rice','مطبق سمك','زبيدي:pomfret fish|رز:basmati rice|بصل:onion|زيت:vegetable oil'],
+  ['مربين','Kuwaiti shrimp rice','مربین','روبيان:shrimp|رز:basmati rice|بصل:onion|زيت:vegetable oil'],
+  ['هريس','Harees','هريسة','قمح حب:wheat berries|لحم:lamb|دجاج:chicken|سمن:ghee'],
+  ['جريش','Jareesh','جريش كويتي','قمح مجروش:cracked wheat|لبن:yogurt|دجاج:chicken|زيت:vegetable oil'],
+  ['تشريب','Tashreeb','ثريد','خبز:flatbread|لحم:lamb|بطاطس:potatoes|خضار:mixed vegetables|زيت:vegetable oil'],
+  ['مرق بامية','Okra stew','باميه|بامية','بامية:okra|لحم:lamb|طماطم:tomatoes|زيت:vegetable oil']
+ ]],
+ ['لبناني','Lebanese',[
+  ['تبولة','Tabbouleh','تبوله','بقدونس:parsley fresh|برغل:bulgur|طماطم:tomatoes|زيت زيتون:olive oil'],
+  ['فتوش','Fattoush','سلطة فتوش','خس:lettuce|طماطم:tomatoes|خبز:flatbread|زيت زيتون:olive oil'],
+  ['حمص بالطحينة','Hummus with tahini','حمص بطحينة','حمص:chickpeas|طحينة:tahini|ليمون:lemon juice|زيت زيتون:olive oil'],
+  ['متبل باذنجان','Eggplant moutabal','متبل|بابا غنوج','باذنجان:eggplant|طحينة:tahini|ليمون:lemon juice|زيت زيتون:olive oil'],
+  ['كبة','Kibbeh','كبه','لحم مفروم:ground beef|برغل:bulgur|بصل:onion|زيت:vegetable oil'],
+  ['ورق عنب','Stuffed grape leaves','يالنجي|دولمه','ورق عنب:grape leaves|رز:rice|زيت زيتون:olive oil'],
+  ['مجدرة','Mujadara','مجدّرة','عدس:lentils|رز:rice|بصل:onion|زيت زيتون:olive oil']
+ ]],
+ ['بحري','Seafood',[
+  ['هامور مشوي','Grilled grouper','هامور','هامور:grouper fish|زيت زيتون:olive oil|ليمون:lemon juice'],
+  ['زبيدي مشوي','Grilled pomfret','زبيدي','زبيدي:pomfret fish|زيت زيتون:olive oil|ليمون:lemon juice'],
+  ['سمك ميد','Mullet','ميد','ميد:mullet fish|زيت:vegetable oil'],
+  ['سلمون مشوي','Grilled salmon','سالمون|سلمون','سلمون:salmon|زيت زيتون:olive oil'],
+  ['روبيان مشوي','Grilled shrimp','ربيان مشوي|جمبري مشوي','روبيان:shrimp|زيت زيتون:olive oil'],
+  ['كاليماري','Calamari','حبار|سبيط','حبار:squid|طحين:flour|زيت:vegetable oil'],
+  ['صيادية سمك','Sayadieh','صياديه','سمك:fish|رز:rice|بصل:onion|زيت:vegetable oil']
+ ]],
+ ['مشاوي','Grills',[
+  ['شيش طاووق','Shish tawook','شيش طاوق|شيش طاووك','دجاج:chicken breast|روب:plain yogurt|زيت:vegetable oil'],
+  ['كباب لحم','Meat kebab','كفتة مشوية|كباب غنم','لحم مفروم:ground lamb|بصل:onion|زيت:vegetable oil'],
+  ['تكة لحم','Grilled meat skewers','تكا لحم|تكة','لحم غنم:lamb|ليمون:lemon juice|زيت:vegetable oil'],
+  ['عرايس','Arayes','عرايس لحم','خبز عربي:pita bread|لحم مفروم:ground beef|زيت:vegetable oil'],
+  ['ستيك لحم','Beef steak','ستيك|فيليه لحم','ستيك بقري:beef steak|زبدة:butter|زيت:vegetable oil'],
+  ['دجاج مشوي','Grilled chicken','دياي مشوي','دجاج:chicken|زيت:vegetable oil|ليمون:lemon juice'],
+  ['ريش غنم','Lamb chops','ريش مشوية','ريش غنم:lamb chops|زيت:vegetable oil']
+ ]]
+];
+const azmFreeRecipes=azmFreeRecipeGroups.flatMap(([, ,recipes])=>recipes);
+function azmFreeRecipeCatalog(){
+ return `<details><summary>${azmFreeCopy('مكتبة الأطباق','Dish library')}</summary>
+ ${azmFreeRecipeGroups.map(([ar,en,recipes])=>`<details><summary>${azmFreeCopy(ar,en)}</summary><div class="flex">
+ ${recipes.map(recipe=>`<button type="button" class="button secondary" onclick="azmFreeChooseRecipe(${azmFreeRecipes.indexOf(recipe)})">${safe(azmFreeCopy(recipe[0],recipe[1]))}</button>`).join('')}
+ </div></details>`).join('')}</details><div data-free-recipe></div>`;
+}
+function azmFreeChooseRecipe(index){
+ const recipe=azmFreeRecipes[index],panel=document.querySelector('[data-free-recipe]');
+ if(!recipe||!panel)return;
+ azmFreeRecipeName=azmFreeCopy(recipe[0],recipe[1]);
+ const ingredients=recipe[3].split('|').map(item=>item.split(':'));
+ panel.innerHTML=`<div class="card"><strong>${safe(azmFreeRecipeName)}</strong>
+ <p class="hint">${azmFreeCopy('اختَر المكونات اللي استخدمتها وحط وزن كل واحد. تقدر تبحث عن أي مكوّن ثاني.','Select the ingredients you used and enter their weights. You can also search for any other ingredient.')}</p>
+ <div class="flex">${ingredients.map(([ar,en],i)=>`<button type="button" class="button secondary" onclick="azmFreeSearchRecipeIngredient(${index},${i})">${safe(azmFreeCopy(ar,en))}</button>`).join('')}</div></div>`;
+ azmFreeRenderParts();
+}
+function azmFreeSearchRecipeIngredient(index,i){
+ const [,query]=azmFreeRecipes[index][3].split('|')[i].split(':');
  const form=document.querySelector('form[onsubmit="azmFreeSearch(event)"]');
- form.elements.query.value=azmFreeCopy('خضرة','leafy greens');
+ form.elements.query.value=query;
  form.elements.type.value='';
+ form.dataset.ingredientSearch='1';
  form.requestSubmit();
+}
+function azmFreeRecipeKey(value){
+ return value.toLowerCase().normalize('NFKC').replace(/[ً-ٟـ]/g,'').replace(/[أإآ]/g,'ا').replace(/[ةه]$/g,'ه').trim();
 }
 function azmFreeShowResults(out){
  out.innerHTML=azmFreeResults.map((food,index)=>`<form class="meal" onsubmit="azmFreeAddPart(event,${index})">
@@ -105,11 +176,15 @@ async function azmFreeSearch(event){
  const id=++azmFreeSearchId;
  const original=String(data.get('query')).trim();
  const query=azmFreeArabicSearch.find(([pattern])=>pattern.test(original))?.[1]||original;
- if(/شبزي|سبزي|ghormeh|gormeh/i.test(original)){
+ const recipeKey=azmFreeRecipeKey(original);
+ const ingredientSearch=event.currentTarget.dataset.ingredientSearch;
+ delete event.currentTarget.dataset.ingredientSearch;
+ const dishMatches=azmFreeRecipes.flatMap((recipe,index)=>
+  [recipe[0],recipe[1],...recipe[2].split('|')].some(name=>azmFreeRecipeKey(name)===recipeKey)?[index]:[]);
+ if(dishMatches.length&&!ingredientSearch){
   azmFreeResults=[];
-  out.innerHTML=`<div class="meal"><div><strong>${azmFreeCopy('مرق شبزي','Ghormeh sabzi')}</strong>
-  <small>${azmFreeCopy('احسبها كوصفة: أضف الخضرة واللحم والزيت والفاصوليا إذا استخدمتها. بعدها سجّل وزن القدر بعد الطبخ ووزن حصتك.','Build a recipe from your herbs, meat, oil and beans if used. Then enter the cooked batch weight and your portion.')}</small></div>
-  <button type="button" class="button secondary" onclick="azmFreeStartHerbStew()">${azmFreeCopy('ابدأ وصفة مرق شبزي','Start ghormeh sabzi recipe')}</button></div>`;
+  out.innerHTML=dishMatches.map(index=>`<div class="meal"><strong>${safe(azmFreeCopy(azmFreeRecipes[index][0],azmFreeRecipes[index][1]))}</strong>
+  <button type="button" class="button secondary" onclick="azmFreeChooseRecipe(${index})">${azmFreeCopy('ابدأ الوصفة','Start recipe')}</button></div>`).join('');
   return;
  }
  const type=data.get('type');
