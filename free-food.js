@@ -32,9 +32,15 @@ function azmFreeFoodPage(){
  <form class="formGrid" onsubmit="azmFreeSearch(event)">
  <label class="field">${label('ابحث عن طعام أو منتج','Search foods or products')}<input name="query" required maxlength="100" placeholder="${label('مثال: chicken breast cooked','Example: chicken breast cooked')}"></label>
  <label class="field">${label('التصنيف','Category')}<select name="type"><option value="">${label('الكل','All')}</option><option value="Foundation,SR Legacy">${label('مكونات أساسية','Basic ingredients')}</option><option value="Survey (FNDDS)">${label('أطباق جاهزة','Prepared dishes')}</option><option value="Branded">${label('منتجات تجارية','Branded products')}</option></select></label>
- <button class="button secondary">${label('بحث بمكتبة USDA','Search USDA catalog')}</button>
- <p class="hint">${label('الأسماء في قاعدة USDA غالباً بالإنجليزي. اختَر النيّ أو المطبوخ حسب الوزن اللي سجلته.','USDA food names are usually in English. Match raw or cooked to how you weighed it.')}</p>
+ <button class="button secondary">${label('بحث في مكتبة الأغذية','Search food catalog')}</button>
+ <p class="hint">${label('ابحث بالعربي أو الإنجليزي. بعض النتائج تظهر باسم المصدر بالإنجليزي. اختَر النيّ أو المطبوخ حسب الوزن اللي سجلته.','Search in Arabic or English. Some results use the source’s English name. Match raw or cooked to how you weighed it.')}</p>
  </form>
+ <details><summary>${label('مصادر مكتبة الأغذية','Food database sources')}</summary>
+ <ul>
+ <li><a href="https://fdc.nal.usda.gov/download-datasets/" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a> · Foundation, SR Legacy, FNDDS</li>
+ <li><a href="https://open.canada.ca/data/en/dataset/089885f9-ed53-44e6-854a-14d21a1ec2e0" target="_blank" rel="noopener noreferrer">Health Canada · Canadian Nutrient File 2015</a></li>
+ <li><a href="https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid" target="_blank" rel="noopener noreferrer">Public Health England · CoFID 2021</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener noreferrer">OGL 3.0</a></li>
+ </ul></details>
  ${azmFreeRecipeCatalog()}
  <details><summary>${label('المكونات المتوفرة مباشرة','Built-in ingredients')}</summary>
  <div class="flex">
@@ -198,16 +204,83 @@ function azmFreeRecipeKey(value){
 }
 function azmFreeShowResults(out){
  out.innerHTML=azmFreeResults.map((food,index)=>`<form class="meal" onsubmit="azmFreeAddPart(event,${index})">
-  <div><strong>${safe(azmFreeCopy(food.arName||food.name,food.name))}</strong><small>${safe([food.category||food.source,food.brand].filter(Boolean).join(' · '))} · ${azmFreeNumbers(food)} / 100 g</small></div>
+  <div><strong>${safe(azmFreeCopy(food.arName||food.name,food.name))}</strong><small>${safe([...new Set([food.category,food.brand,food.source])].filter(Boolean).join(' · '))} · ${azmFreeNumbers(food)} / 100 g</small></div>
   <label class="field">${azmFreeCopy('الوزن بالغرام','Weight in grams')}<input name="grams" type="number" min="0.1" max="30000" step="0.1" required></label>
   <button class="button secondary">${azmFreeCopy('أضف','Add')}</button></form>`).join('')||azmFreeCopy('ما لقينا نتيجة بالسعرات والبروتين. جرّب اسم ثاني أو أدخل بيانات الملصق.','No result with both nutrients. Try another name or enter the label values.');
+}
+const azmFoodSources={
+ found:'USDA Foundation Foods',sr:'USDA SR Legacy',survey:'USDA FNDDS',
+ ca:'Health Canada CNF',uk:'UK CoFID (Public Health England)'
+};
+const azmFoodArabicWords=new Map([
+ ['دجاج','chicken'],['دياي','chicken'],['صدر','breast'],['فخذ','thigh'],
+ ['لحم','meat'],['بقر','beef'],['بقري','beef'],['غنم','lamb'],['خروف','lamb'],
+ ['سمك','fish'],['سلمون','salmon'],['تونا','tuna'],['تونه','tuna'],['روبيان','shrimp'],['ربيان','shrimp'],
+ ['بيض','egg'],['حليب','milk'],['لبن','yogurt'],['زبادي','yogurt'],['جبن','cheese'],['لبنه','labneh'],
+ ['رز','rice'],['ارز','rice'],['عيش','rice'],['ابيض','white'],['بني','brown'],
+ ['شوفان','oats'],['خبز','bread'],['معكرونه','pasta'],['طحين','flour'],
+ ['بطاط','potato'],['بطاطس','potato'],['بطاطا','potato'],['خيار','cucumber'],['طماطم','tomato'],
+ ['جزر','carrot'],['بصل','onion'],['ثوم','garlic'],['بروكلي','broccoli'],['كوسا','zucchini'],
+ ['قرنبيط','cauliflower'],['سبانخ','spinach'],['بقدونس','parsley'],['جرجير','arugula'],['خس','lettuce'],
+ ['باذنجان','eggplant'],['باميه','okra'],['فلفل','pepper'],['كزبره','cilantro'],
+ ['تمر','dates'],['موز','banana'],['تفاح','apple'],['فراوله','strawberry'],['برتقال','orange'],
+ ['ليمون','lemon'],['عنب','grape'],['تين','fig'],['رمان','pomegranate'],['افوكادو','avocado'],
+ ['عدس','lentil'],['حمص','chickpea'],['فول','broad bean'],['فاصوليا','bean'],
+ ['لوز','almond'],['جوز','walnut'],['كاجو','cashew'],['فستق','pistachio'],['سمسم','sesame'],
+ ['زيت','oil'],['زيتون','olive'],['زبده','butter'],['عسل','honey'],['سكر','sugar'],['طحينه','tahini'],
+ ['ني','raw'],['نيه','raw'],['مطبوخ','cooked'],['مطبوخه','cooked'],['مشوي','grilled'],['مشويه','grilled'],
+ ['مسلوق','boiled'],['مسلوقه','boiled'],['مقلي','fried'],['مقليه','fried'],['مجمد','frozen'],['مجمده','frozen']
+]);
+let azmFoodCatalogPromise;
+function azmFreeCatalogQuery(original,fallback){
+ const words=original.split(/\s+/);
+ const translated=words.map(word=>{
+  const key=azmFreeRecipeKey(word).replace(/^ال/,'').replace(/ئ/g,'ي');
+  return azmFoodArabicWords.get(key)||word;
+ }).join(' ');
+ return /[\u0600-\u06ff]/.test(translated)?fallback:translated;
+}
+function azmFreeCatalogTokens(value){
+ return value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').match(/[a-z0-9]+/g)||[];
+}
+async function azmFreeCatalogSearch(query,type){
+ if(type==='Branded')return [];
+ azmFoodCatalogPromise??=fetch('/food-catalog.json?v=20261220-1').then(response=>{
+  if(!response.ok)throw Error('Food catalog unavailable');
+  return response.json();
+ }).catch(error=>{
+  azmFoodCatalogPromise=undefined;
+  throw error;
+ });
+ const words=azmFreeCatalogTokens(query);
+ if(!words.length)return [];
+ const catalog=await azmFoodCatalogPromise;
+ const candidates=[];
+ for(const row of catalog){
+  const [key,sourceId,name,category,calories,protein]=row;
+  if(type==='Foundation,SR Legacy'&&key==='survey')continue;
+  if(type==='Survey (FNDDS)'&&key!=='survey')continue;
+  const tokens=azmFreeCatalogTokens(name);
+  if(!words.every(word=>tokens.some(token=>token===word||token===word+'s'||token===word+'es')))continue;
+  const score=(tokens.join(' ').startsWith(words.join(' '))?0:10)+tokens.length;
+  candidates.push({name,category,calories,protein,source:azmFoodSources[key],sourceId,score});
+ }
+ candidates.sort((a,b)=>a.score-b.score);
+ const seen=new Set();
+ return candidates.filter(food=>{
+  const key=[food.name.toLowerCase(),food.calories,food.protein].join('|');
+  if(seen.has(key))return false;
+  seen.add(key);
+  return true;
+ }).slice(0,25);
 }
 async function azmFreeSearch(event){
  event.preventDefault();
  const data=new FormData(event.currentTarget),out=document.querySelector('[data-free-results]');
  const id=++azmFreeSearchId;
  const original=String(data.get('query')).trim();
- const query=azmFreeArabicSearch.find(([pattern])=>pattern.test(original))?.[1]||original;
+ const fallback=azmFreeArabicSearch.find(([pattern])=>pattern.test(original))?.[1]||original;
+ const query=azmFreeCatalogQuery(original,fallback);
  const recipeKey=azmFreeRecipeKey(original);
  const ingredientSearch=event.currentTarget.dataset.ingredientSearch;
  delete event.currentTarget.dataset.ingredientSearch;
@@ -234,6 +307,17 @@ async function azmFreeSearch(event){
  azmFreeResults=kebab?[azmKebabReference]:local;
  if(azmFreeResults.length)azmFreeShowResults(out);
  else out.textContent=azmFreeCopy('جاري البحث…','Searching…');
+ try{
+  const catalog=await azmFreeCatalogSearch(query,type);
+  if(id!==azmFreeSearchId||!out.isConnected)return;
+  if(catalog.length){
+   azmFreeResults=[...azmFreeResults,...catalog];
+   azmFreeShowResults(out);
+   return;
+  }
+ }catch{
+  if(id!==azmFreeSearchId||!out.isConnected)return;
+ }
  const request=new URL('https://api.nal.usda.gov/fdc/v1/foods/search');
  request.search=new URLSearchParams({api_key:'DEMO_KEY',query,pageSize:'18'});
  if(type)request.searchParams.set('dataType',type);
