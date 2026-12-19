@@ -87,6 +87,15 @@ const azmFreeGreens=[
  {name:'Parsley, fresh',arName:'بقدونس طازج',calories:36,protein:2.97,source:'USDA SR',sourceId:11297},
  {name:'Cilantro leaves, raw',arName:'كزبرة خضراء نيّة',calories:23,protein:2.13,source:'USDA SR',sourceId:11165}
 ];
+const azmFreeVegetables=[
+ ...azmFreeGreens,
+ {name:'Cucumber, peeled, raw',arName:'خيار مقشّر نيّ',calories:12,protein:0.59,source:'USDA SR',sourceId:11206},
+ {name:'Tomatoes, red, ripe, raw',arName:'طماطم نيّة',calories:18,protein:0.88,source:'USDA SR',sourceId:11529},
+ {name:'Carrots, raw',arName:'جزر نيّ',calories:41,protein:0.93,source:'USDA SR',sourceId:11124},
+ {name:'Broccoli, raw',arName:'بروكلي نيّ',calories:34,protein:2.82,source:'USDA SR',sourceId:11090},
+ {name:'Cauliflower, raw',arName:'قرنبيط نيّ',calories:25,protein:1.92,source:'USDA SR',sourceId:11135},
+ {name:'Zucchini, includes skin, raw',arName:'كوسا نيّة',calories:17,protein:1.21,source:'USDA SR',sourceId:11477}
+];
 const azmFreeRecipeGroups=[
  ['إيراني','Iranian',[
   ['مرق شبزي','Ghormeh sabzi','سبزي|قرمه سبزي','خضرة:leafy greens|لحم:lamb|فاصوليا:kidney beans|زيت:vegetable oil'],
@@ -189,9 +198,16 @@ async function azmFreeSearch(event){
  }
  const type=data.get('type');
  const kebab=/^(كباب|كفت[هة]|kebabs?)$/i.test(original)&&(!type||type==='Branded');
- const green=/^(خضرة|خضره|ورقيات|خضار ورقية|leafy greens)$/i.test(original);
- const greens=!type||type==='Foundation,SR Legacy'?azmFreeGreens.filter(food=>green||food.arName.startsWith(original)||food.name.toLowerCase().startsWith(original.toLowerCase())):[];
- azmFreeResults=kebab?[azmKebabReference]:greens;
+ const green=/^(خضره|ورقيات|خضار ورقيه|leafy greens)$/.test(recipeKey);
+ const vegetables=/^(خضار|الخضار|خضروات|الخضروات|vegetables?|veggies)$/.test(recipeKey);
+ if(green||vegetables){
+  azmFreeResults=green?azmFreeGreens:azmFreeVegetables;
+  azmFreeShowResults(out);
+  return;
+ }
+ const matchesVegetable=food=>[food.arName,food.name].some(name=>azmFreeRecipeKey(name).startsWith(recipeKey));
+ const local=!type||type==='Foundation,SR Legacy'?azmFreeVegetables.filter(matchesVegetable):[];
+ azmFreeResults=kebab?[azmKebabReference]:local;
  if(azmFreeResults.length)azmFreeShowResults(out);
  else out.textContent=azmFreeCopy('جاري البحث…','Searching…');
  const request=new URL('https://api.nal.usda.gov/fdc/v1/foods/search');
