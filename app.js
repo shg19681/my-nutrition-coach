@@ -706,6 +706,7 @@ async function writeCloudSettings(owner) {
         mealWeeks: state.mealWeeks || {},
         mealDone: state.mealDone || {},
         mealSwaps: state.mealSwaps || {},
+        freeFood: state.freeFood || {},
         profile: state.profile,
         day: state.day,
         openDay: state.openDay,
@@ -737,11 +738,11 @@ async function loadCloudSettings(userId) {
     return;
   }
 
-  if (!data?.settings) {cloudSettingsExtras={};state.training={};state.trainingRoutines={};state.mealWeeks={};state.mealDone={};state.mealSwaps={};return;}
+  if (!data?.settings) {cloudSettingsExtras={};state.training={};state.trainingRoutines={};state.mealWeeks={};state.mealDone={};state.mealSwaps={};state.freeFood={};return;}
 
   const s = data.settings;
   cloudSettingsExtras=s;
-  state.mealWeeks=s.mealWeeks||{};state.mealDone=s.mealDone||{};state.mealSwaps=s.mealSwaps||{};
+  state.mealWeeks=s.mealWeeks||{};state.mealDone=s.mealDone||{};state.mealSwaps=s.mealSwaps||{};state.freeFood=s.freeFood||{};
   state.training = s.training && typeof s.training === "object" ? s.training : {};
   state.trainingRoutines=s.trainingRoutines||{};
 

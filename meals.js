@@ -149,7 +149,15 @@ const azmFoodPageStyles=`<style>
  .azm-food-page .azm-meal-toggle>summary>small{order:3;flex-basis:100%}
 }
 </style>`;
-function foodPage(){return azmCookOpen?azmCookPortal():`<section class="azm-food-page">${azmFoodPageStyles}${azmCookEntry()}${foodPageContent()}</section>`;}
+function foodPage(){
+ if(azmCookOpen)return azmCookPortal();
+ const free=azmFreeJournal().mode==='free';
+ return `<section class="azm-food-page">${azmFoodPageStyles}${azmCookEntry()}
+ <div class="flex" role="group" aria-label="${azmFreeCopy('طريقة تسجيل الغذاء','Nutrition mode')}">
+ <button type="button" class="button ${free?'secondary':''}" aria-pressed="${!free}" onclick="azmSetFreeFoodMode('plan')">${azmFreeCopy('جدول الأكل','Meal plan')}</button>
+ <button type="button" class="button ${free?'':'secondary'}" aria-pressed="${free}" onclick="azmSetFreeFoodMode('free')">${azmFreeCopy('الأكل الحر','Flexible eating')}</button>
+ </div>${free?azmFreeFoodPage():foodPageContent()}</section>`;
+}
 
 let azmCookOpen=false,azmCookPanel=null;
 function azmCookState(){
