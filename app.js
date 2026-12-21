@@ -1,4 +1,8 @@
-const KEY='my-coach-v1';const dateNow=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kuwait'});const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='my-coach-v1';const kuwaitDateFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuwait',year:'numeric',month:'2-digit',day:'2-digit'});
+const dateNow=()=>{
+ const parts=Object.fromEntries(kuwaitDateFormatter.formatToParts(new Date()).map(({type,value})=>[type,value]));
+ return parts.year+'-'+parts.month+'-'+parts.day;
+};const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial={profile:{age:null,height:null,goalWeight:null,calories:null,protein:null,trainingDays:null,trainingTime:'',firstMeal:''},weights:[],measurements:[],day:1,openDay:7,done:{},water:{},chat:[],provider:'chatgpt',notes:[]};
 let accountId=null, accountLoad=null, state=structuredClone(initial);
 function save(){if(accountId)localStorage.setItem(KEY+':'+accountId,JSON.stringify(state));}

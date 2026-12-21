@@ -6,7 +6,16 @@ let azmFreeSearchId=0;
 let azmFreeRecipeName='';
 
 function azmFreeJournal(){
- return state.freeFood||={};
+ const journal=state.freeFood||={};
+ for(const [key,entries] of Object.entries(journal.days||{})){
+  const legacy=key.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(!legacy)continue;
+  const [,month,day,year]=legacy;
+  const date=year+'-'+month.padStart(2,'0')+'-'+day.padStart(2,'0');
+  (journal.days[date]??=[]).push(...entries);
+  delete journal.days[key];
+ }
+ return journal;
 }
 function azmFreeNutrition(parts){
  return parts.reduce((sum,part)=>({
@@ -33,15 +42,28 @@ function azmFreeRemaining(totals,targets){
   protein<0?`${fmt(-protein)} ${label('غ بروتين','g protein')}`:''
  ].filter(Boolean).join(' · ')}</p>`:''}`;
 }
+function azmFreeDailyTargets(today){
+ const weekly=getMealWeek(weekStart(today))?.nutritionTargets;
+ for(const target of [azmNutritionTargets(),weekly,state.profile]){
+  const calories=Number(target?.calories),protein=Number(target?.protein);
+  if(calories>0&&protein>0&&Number.isFinite(calories)&&Number.isFinite(protein))return {calories,protein};
+ }
+ return null;
+}
+function azmFreePendingNote(){
+ if(!azmFreeParts.length)return '';
+ return `<p class="hint">${azmFreeCopy('في أكلة بانتظار الحفظ. اضغط «سجّل الوجبة» عشان تنحسب في مجموع يومها.','You have a meal waiting to be saved. Select “Log meal” to count it toward its day.')}</p>`;
+}
 function azmFreeFoodPage(){
  const today=dateNow(),date=azmFreeDate||today,days=azmFreeJournal().days||{};
  const entries=days[today]||[];
  const totals=azmFreeNutrition(entries.flatMap(entry=>entry.parts));
- const targets=azmNutritionTargets();
+ const targets=azmFreeDailyTargets(today);
  const label=(ar,en)=>safe(azmFreeCopy(ar,en));
  const history=Object.keys(days).filter(day=>day<today&&days[day].length).sort().reverse();
  return `<div class="card"><h3>${label('الأكل الحر','Flexible eating')}</h3>
  <p><strong>${label('مجموع أكلك اليوم','Total logged today')}</strong> · ${azmFreeNumbers(totals)}</p>
+ <div data-free-pending aria-live="polite">${azmFreePendingNote()}</div>
  ${targets?`<p><strong>${label('هدف اليوم','Daily target')}</strong> · ${azmFreeNumbers(targets)}</p>
  ${azmFreeRemaining(totals,targets)}`:`<p class="hint">${label('لحساب هدفك والمتبقي، سجّل وزنك وكمّل بيانات الجسم والنشاط في الإعدادات.','Log your weight and complete your profile and activity settings to see your targets and remaining amounts.')}</p>`}
  </div>
@@ -99,6 +121,8 @@ function azmFreePartsHtml(){
 function azmFreeRenderParts(){
  const parts=document.querySelector('[data-free-parts]');
  if(parts)parts.innerHTML=azmFreePartsHtml();
+ const pending=document.querySelector('[data-free-pending]');
+ if(pending)pending.innerHTML=azmFreePendingNote();
 }
 const azmFreeArabicSearch=[
  [/سبانخ/,'spinach raw'],[/بقدونس|معدنوس/,'parsley fresh'],[/كزبرة|كزبره/,'cilantro raw'],
