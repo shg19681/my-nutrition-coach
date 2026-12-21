@@ -17,18 +17,36 @@ function azmFreeNutrition(parts){
 function azmFreeNumbers({calories,protein}){
  return fmt(Math.round(calories))+' '+azmFreeCopy('سعرة','kcal')+' · '+fmt(Math.round(protein*10)/10)+' '+azmFreeCopy('غ بروتين','g protein');
 }
+function azmFreeDayEntries(date,entries){
+ const label=(ar,en)=>safe(azmFreeCopy(ar,en));
+ return entries.map((entry,index)=>`<details><summary>${safe(entry.name)} · ${azmFreeNumbers(azmFreeNutrition(entry.parts))}</summary>
+ <ul>${entry.parts.map(part=>`<li>${safe(part.name)} · ${fmt(part.grams)} ${label('غ','g')} · ${azmFreeNumbers(azmFreeNutrition([part]))}</li>`).join('')}</ul>
+ <button type="button" class="button ghost" data-date="${safe(date)}" onclick="azmFreeRemove(this.dataset.date,${index})">${label('حذف التسجيل','Delete entry')}</button></details>`).join('')||`<p class="hint">${label('ما فيه أكل مسجل لهاليوم.','No food logged for this date.')}</p>`;
+}
+function azmFreeRemaining(totals,targets){
+ const calories=Math.round(targets.calories)-Math.round(totals.calories);
+ const protein=(Math.round(targets.protein*10)-Math.round(totals.protein*10))/10;
+ const label=(ar,en)=>safe(azmFreeCopy(ar,en));
+ return `<p><strong>${label('باقي لك اليوم','Remaining today')}</strong> · ${azmFreeNumbers({calories:Math.max(0,calories),protein:Math.max(0,protein)})}</p>
+ ${calories<0||protein<0?`<p class="hint">${label('فوق هدف اليوم بـ','Above today’s target by')} ${[
+  calories<0?`${fmt(-calories)} ${label('سعرة','kcal')}`:'',
+  protein<0?`${fmt(-protein)} ${label('غ بروتين','g protein')}`:''
+ ].filter(Boolean).join(' · ')}</p>`:''}`;
+}
 function azmFreeFoodPage(){
- const date=azmFreeDate||dateNow(),journal=azmFreeJournal();
- const entries=journal.days?.[date]||[];
+ const today=dateNow(),date=azmFreeDate||today,days=azmFreeJournal().days||{};
+ const entries=days[today]||[];
  const totals=azmFreeNutrition(entries.flatMap(entry=>entry.parts));
  const targets=azmNutritionTargets();
  const label=(ar,en)=>safe(azmFreeCopy(ar,en));
+ const history=Object.keys(days).filter(day=>day<today&&days[day].length).sort().reverse();
  return `<div class="card"><h3>${label('الأكل الحر','Flexible eating')}</h3>
- <label class="field">${label('تاريخ السجل','Log date')}<input type="date" value="${safe(date)}" max="${dateNow()}" onchange="if(this.value){azmFreeDate=this.value;render()}"></label>
- <p><strong>${label('المسجّل اليوم','Logged for the day')}</strong> · ${azmFreeNumbers(totals)}</p>
- ${targets?`<p><strong>${label('الهدف اليومي التقديري','Estimated daily target')}</strong> · ${azmFreeNumbers(targets)}</p>`:`<p class="hint">${label('لحساب هدفك، سجّل وزنك وكمّل بيانات الجسم والنشاط في الإعدادات.','Log your weight and complete your profile and activity settings to see your targets.')}</p>`}
+ <p><strong>${label('مجموع أكلك اليوم','Total logged today')}</strong> · ${azmFreeNumbers(totals)}</p>
+ ${targets?`<p><strong>${label('هدف اليوم','Daily target')}</strong> · ${azmFreeNumbers(targets)}</p>
+ ${azmFreeRemaining(totals,targets)}`:`<p class="hint">${label('لحساب هدفك والمتبقي، سجّل وزنك وكمّل بيانات الجسم والنشاط في الإعدادات.','Log your weight and complete your profile and activity settings to see your targets and remaining amounts.')}</p>`}
  </div>
  <div class="card"><h3>${label('إضافة أكل','Log food')}</h3>
+ <label class="field">${label('تاريخ تسجيل الوجبة','Meal log date')}<input data-free-date type="date" value="${safe(date)}" max="${today}" onchange="if(this.value){azmFreeDate=this.value===dateNow()?'':this.value;render()}"></label>
  <form class="formGrid" onsubmit="azmFreeSearch(event)">
  <label class="field">${label('ابحث عن طعام أو منتج','Search foods or products')}<input name="query" required maxlength="100" placeholder="${label('مثال: chicken breast cooked','Example: chicken breast cooked')}"></label>
  <label class="field">${label('التصنيف','Category')}<select name="type"><option value="">${label('الكل','All')}</option><option value="Foundation,SR Legacy">${label('مكونات أساسية','Basic ingredients')}</option><option value="Survey (FNDDS)">${label('أطباق جاهزة','Prepared dishes')}</option><option value="Branded">${label('منتجات تجارية','Branded products')}</option></select></label>
@@ -60,9 +78,11 @@ function azmFreeFoodPage(){
  <div data-free-parts>${azmFreePartsHtml()}</div>
  </div>
  <div class="card"><h3>${label('سجل الأكل','Food log')}</h3>
- ${entries.map((entry,index)=>`<details><summary>${safe(entry.name)} · ${azmFreeNumbers(azmFreeNutrition(entry.parts))}</summary>
- <ul>${entry.parts.map(part=>`<li>${safe(part.name)} · ${fmt(part.grams)} ${label('غ','g')} · ${azmFreeNumbers(azmFreeNutrition([part]))}</li>`).join('')}</ul>
- <button type="button" class="button ghost" onclick="azmFreeRemove(${index})">${label('حذف التسجيل','Delete entry')}</button></details>`).join('')||`<p class="hint">${label('ما فيه أكل مسجل لهاليوم.','No food logged for this date.')}</p>`}
+ <h4>${label('وجبات اليوم','Today’s meals')}</h4>
+ ${azmFreeDayEntries(today,entries)}
+ <h4>${label('ملخص الأيام السابقة','Past day summaries')}</h4>
+ ${history.map(day=>`<details ${day===date?'open':''}><summary><time datetime="${safe(day)}">${safe(day)}</time> · ${azmFreeNumbers(azmFreeNutrition(days[day].flatMap(entry=>entry.parts)))}</summary>
+ ${azmFreeDayEntries(day,days[day])}</details>`).join('')||`<p class="hint">${label('تطلع ملخصات الأيام اللي سجلت فيها أكل بعد ما تخلص.','Days with logged meals appear here after they end.')}</p>`}
  </div>`;
 }
 function azmFreePartsHtml(){
@@ -351,7 +371,7 @@ function azmFreeAddPart(event,index){
 async function azmFreeSaveEntry(event){
  event.preventDefault();
  if(!azmFreeParts.length)return;
- const data=new FormData(event.currentTarget),date=azmFreeDate||dateNow();
+ const data=new FormData(event.currentTarget),date=document.querySelector('[data-free-date]').value||dateNow();
  const cooked=Number(data.get('yield')),portion=Number(data.get('portion'));
  if((cooked||portion)&&(!cooked||!portion||portion>cooked)){
   event.currentTarget.querySelector('[role=status]').textContent=azmFreeCopy('أدخل الوزن النهائي والكمية اللي أكلتها، والكمية لازم تكون ضمن وزن الطبخة.','Enter both weights. The portion cannot exceed the cooked recipe weight.');
@@ -365,8 +385,8 @@ async function azmFreeSaveEntry(event){
  azmFreeRecipeName='';
  await azmSaveFreeFood();
 }
-async function azmFreeRemove(index){
- const entries=azmFreeJournal().days?.[azmFreeDate||dateNow()];
+async function azmFreeRemove(date,index){
+ const entries=azmFreeJournal().days?.[date];
  if(!entries?.[index]||!confirm(azmFreeCopy('تحذف هالتسجيل؟','Delete this entry?')))return;
  entries.splice(index,1);
  await azmSaveFreeFood();
