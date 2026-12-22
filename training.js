@@ -1135,7 +1135,7 @@ function azmGymTargetHtml(row,group){
 const azmGymDayDrafts=new Map();
 const azmGymIntroSessions=7;
 const azmGymFullBody=['Leg press','Chest press','Seated cable row','Seated leg curl','Dead bug'];
-const azmGymRoutineRows={
+const azmGymLegacyRoutineRows={
  'الصدر':['Chest press','Incline chest press','Pec deck fly'],
  'الظهر':['Lat pulldown','Seated cable row','Back extension'],
  'الأكتاف':['Machine shoulder press','Dumbbell lateral raise','Reverse pec deck'],
@@ -1144,6 +1144,16 @@ const azmGymRoutineRows={
  'البطن والجذع':['Dead bug','Side plank','Bird dog'],
  'الأرجل والأرداف':['Leg press','Seated leg curl','Machine hip thrust','Standing calf raise','Hip abduction','Hip adduction'],
  'الترابيس':['Dumbbell shrug','Cable face pull']
+};
+const azmGymRoutineRows={
+ ...azmGymLegacyRoutineRows,
+ 'الصدر':['Chest press','Incline chest press','Pec deck fly','Cable crossover','Assisted chest dip'],
+ 'الظهر':['Lat pulldown','Seated cable row','Chest supported row','High row machine','Straight arm pulldown'],
+ 'الأكتاف':['Machine shoulder press','Machine lateral raise','Reverse pec deck','Cable lateral raise','Cable face pull'],
+ 'البايسبس':['Preacher curl','Cable bicep curl','Hammer curl'],
+ 'الترايسبس':['Triceps rope pushdown','Overhead cable triceps extension','Assisted tricep dip'],
+ 'الأرجل والأرداف':['Leg press','Leg extension','Seated leg curl','Machine hip thrust','Standing calf raise'],
+ 'الترابيس':['Machine shrug']
 };
 const azmGymRowsByName=new Map(Object.entries(azmGymCatalog).flatMap(([group,rows])=>rows.map(row=>[row[1],{group,row}])));
 function azmGymDraftKey(date=trainingDate||dateNow()){
@@ -1212,7 +1222,8 @@ async function azmGymFinish(button){
  const profile=azmGymProfile(),old=sessionFor(date);
  const firstWeek=draft.firstWeek??azmGymIntroProgress(profile,date).remaining>0;
  const goalSettings=azmGymGoalSettings(draft);
- const gymPlan=JSON.parse(JSON.stringify({...draft,firstWeek,duration:Number(duration.value),goals:goalSettings.selected,primaryGoal:goalSettings.primary??'',plannedMinutes:goalSettings.time}));
+ const routineVersion=draft.routineVersion??(old.completed&&old.gymPlan?1:2);
+ const gymPlan=JSON.parse(JSON.stringify({...draft,routineVersion,firstWeek,duration:Number(duration.value),goals:goalSettings.selected,primaryGoal:goalSettings.primary??'',plannedMinutes:goalSettings.time}));
  button.disabled=true;
  const errors=form.querySelector('[data-gym-finish-status]');
  const previousPhoto=old.cardioPhoto||'';
@@ -1238,6 +1249,7 @@ async function azmGymFinish(button){
   if(await persistTraining()){
    cardioPhotoDrafts.delete(date);
    if(previousPhoto&&previousPhoto!==cardioPhoto)void deleteTrainingPhoto(previousPhoto);
+   draft.routineVersion=routineVersion;
    draft.firstWeek=firstWeek;
    draft.duration=gymPlan.duration;
    azmGymSaveDraft(draft,date);
@@ -1315,14 +1327,18 @@ function azmGymGoalPicker(draft){
  </fieldset>`;
 }
 function azmGymPlan(draft,firstWeek,introLevel){
- const routines=draft.types.map(type=>azmGymRoutineRows[type]).filter(Boolean);
+ const day=trainingDate||dateNow();
+ const session=sessionFor(day);
+ const legacy=(draft.routineVersion??(session.completed&&session.gymPlan?1:2))===1;
+ const routineRows=legacy?azmGymLegacyRoutineRows:azmGymRoutineRows;
+ const routines=draft.types.map(type=>routineRows[type]).filter(Boolean);
  const ordered=Array.from({length:Math.max(0,...routines.map(rows=>rows.length))},(_,i)=>routines.map(rows=>rows[i]).filter(Boolean)).flat();
  const goals=azmGymGoalSettings(draft),goal=azmGymGoals[goals.primary];
  const easy=firstWeek||introLevel;
  const cardioFirst=goals.primary==='endurance'&&!easy;
  const mobility=goals.selected.includes('mobility');
  const baseNames=firstWeek?azmGymFullBody:ordered;
- const names=[...new Set(!firstWeek&&mobility&&goals.primary==='mobility'?['Bird dog','Single leg balance',...baseNames]:baseNames)];
+ const names=[...new Set(!firstWeek&&(legacy||!routines.length)&&mobility&&goals.primary==='mobility'?['Bird dog','Single leg balance',...baseNames]:baseNames)];
  const budget=Number(goals.time);
  let [cardioMin,cardioMax]=easy?[8,12]:goal?.cardio??[12,20];
  if(!easy&&goals.primary!=='endurance'&&goals.selected.includes('endurance'))cardioMax+=5;
@@ -1333,11 +1349,13 @@ function azmGymPlan(draft,firstWeek,introLevel){
   cardioMin=Math.min(cardioMin,cardioMax);
  }
  const rest=easy?'٦٠–١٢٠':goal?.rest??'٦٠–١٢٠';
- const day=trainingDate||dateNow();
- const review=typeof azmWeeklyPlanDecision==='function'&&!sessionFor(day).completed?azmWeeklyPlanDecision(day<dateNow()?day:dateNow(),goals.primary):null;
+ const review=typeof azmWeeklyPlanDecision==='function'&&!session.completed?azmWeeklyPlanDecision(day<dateNow()?day:dateNow(),goals.primary):null;
  const requestedSets=easy?2:Math.max(1,(goal?.sets??3)-(review?.pain?1:0));
  const limit=budget?Math.max(1,Math.floor((budget-5-cardioMax-(mobility&&goals.primary!=='mobility'?3:0))/(requestedSets*(goals.primary==='strength'&&!easy?3:2)))):8;
- const recommendations=names.slice(0,Math.min(limit,(routines.length===1?6:8)-(review?.pain&&!easy?1:0))).map(name=>azmGymRowsByName.get(name)).filter(Boolean);
+ const originalLimit=Math.min(limit,(routines.length===1?6:8)-(review?.pain&&!easy?1:0));
+ const useSelectedRoutines=!legacy&&!firstWeek&&routines.length>0;
+ const recommendations=(useSelectedRoutines?names:names.slice(0,originalLimit)).map(name=>azmGymRowsByName.get(name)).filter(Boolean);
+ const exceedsTime=Boolean(useSelectedRoutines&&budget&&recommendations.length>limit);
  const moves=[...recommendations,...draft.moves];
  const legs=moves.some(item=>item.group==='أرجل');
  const options=azmGymCatalog['لياقة'];
@@ -1345,7 +1363,7 @@ function azmGymPlan(draft,firstWeek,introLevel){
  if(!goal&&!budget&&!easy)[cardioMin,cardioMax]=legs?[10,15]:moves.length?[12,20]:[15,25];
  const time=cardioMin===cardioMax?fmt(cardioMax):fmt(cardioMin)+'–'+fmt(cardioMax);
  const reps=easy?[8,12]:goal?.reps??[8,12];
- return {moves,cardio,time,legs,easy,goals,mobility,cardioFirst,rest,reps,sets:requestedSets,review};
+ return {moves,cardio,time,legs,easy,goals,mobility,cardioFirst,rest,reps,sets:requestedSets,review,exceedsTime};
 }
 function azmGymPreviewVideo(form){
  const f=form.elements, name=f.gymCustomName.value.trim(), device=f.gymCustomDevice.value.trim();
@@ -1622,6 +1640,7 @@ function azmGymPlanHtml(draft,firstWeek,introLevel){
  const cardioGuidance=`${p.time} دقيقة بوتيرة تقدر تتكلم معها، وخفّف الوتيرة بآخر الدقايق.`;
  const otherCardio=draft.extra.map((item,index)=>index===suggestedIndex?'':azmGymCardioEntry(item,index)).join('');
 
+ const timeNotice=p.exceedsTime?`<p class="hint">${appLanguage==='en'?'The selected muscle groups may take longer than the time you entered.':'العضلات اللي اخترتها ممكن تحتاج وقت أطول من المدة اللي حددتها.'}</p>`:'';
  const warmup=p.legs?'ابدأ بمشي خفيف أو دراجة، بعدها حرّك الكاحل والورك بمدى مريح.':p.moves.length?'ابدأ بمشي خفيف، بعدها حرّك المفاصل اللي تستخدمها اليوم بمدى مريح.':'ابدأ على جهاز الكارديو بوتيرة سهلة وزِدها تدريجيًا.';
  const rows=p.moves.map(({row,group,custom,id,photo})=>{
   const timed=/بلانك|توازن|حمل|مشي المزارع/.test(row[0]);
@@ -1660,6 +1679,7 @@ function azmGymPlanHtml(draft,firstWeek,introLevel){
  </section>`;
  return `<div class="card" style="margin-top:12px;padding:14px"><h3>جدول تمرين اليوم</h3>
  <h4>التسخين · ٥–١٠ دقايق</h4><p>${warmup}${p.moves.length?' سوّ جولة خفيفة من أول تمرين قبل وزن التمرين.':''}</p>
+ ${timeNotice}
  ${p.goals.primary?`<p class="hint"><strong>تركيز الحصة</strong> · ${p.goals.selected.includes('fat')&&p.goals.selected.includes('muscle')?'نزول الدهون مع بناء العضلات':azmGymGoals[p.goals.primary].label}${p.goals.selected.length>1?' · الأولوية '+azmGymGoals[p.goals.primary].label:''}</p>`:''}
  ${p.mobility?`<p>الحركة والتوازن · خصّص ٣–٥ دقايق لحركات مريحة للمفاصل المستخدمة اليوم وتمرين توازن مع دعم قريب.</p>`:''}
  ${p.cardioFirst?cardioSection+resistance:resistance+cardioSection}
