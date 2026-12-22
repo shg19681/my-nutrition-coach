@@ -69,6 +69,8 @@ const azmGymCatalog={
   ]
  ],
  "ظهر": [
+  ["تجديف كيبل جالس قبضة واسعة","Wide grip seated cable row","كيبل"],
+  ["تمديد أسفل الظهر جهاز", "Machine back extension", "جهاز تمديد أسفل الظهر"],
   [
    "سحب أمامي",
    "Lat pulldown",
@@ -288,6 +290,9 @@ const azmGymCatalog={
   ]
  ],
  "أكتاف": [
+  ["ضغط كتف سميث", "Smith machine shoulder press", "سميث"],
+  ["شراگ سميث", "Smith machine shrug", "سميث"],
+  ["رفع جانبي كيبل مع ميل", "Leaning cable lateral raise", "كيبل"],
   [
    "ضغط كتف",
    "Machine shoulder press",
@@ -365,6 +370,7 @@ const azmGymCatalog={
   ]
  ],
  "باي": [
+  ["هامر كيبل بالحبل","Rope cable hammer curl","كيبل"],
   [
    "ثني باي دامبل",
    "Dumbbell biceps curl",
@@ -955,6 +961,8 @@ async function prepareCardioPhoto(input){
 function coachSummary(sessionOnly=false){return tr(coachSummarySource(sessionOnly));}
 let azmGymPlannerOpen=true;
 const azmGymDirectGuides={
+ 'Smith machine shoulder press':['شاهد فيديو التمرين','https://www.muscleandstrength.com/exercises/smith-machine-shoulder-press.html'],
+ 'Smith machine shrug':['شاهد فيديو التمرين','https://www.muscleandstrength.com/exercises/smith-machine-shrug.html'],
  'Chest press':['فيديو جهاز Panatta','https://www.panattasport.com/en/fit-evo/vertical-chest-press-circular/'],
  'Incline chest press':['فيديو جهاز Panatta','https://www.panattasport.com/en/fit-evo/inclined-chest-press/'],
  'Leg press':['شرح ضغط الأرجل من NASM','https://www.nasm.org/resource-center/exercise-library/leg-press'],
@@ -964,6 +972,9 @@ const azmGymDirectGuides={
  'Indoor rowing':['فيديو طريقة التجديف من Concept2','https://www.concept2.com/training/rowing-technique'],
 };
 const azmGymVideoIds={
+ 'Machine back extension':'P489_62b8JU',
+ 'Wide grip seated cable row':'FXo1YuL1XeM',
+ 'Smith machine shrug':'cT5_GyOXIgE',
  'Chest press':'bnD0pj3dx9c',
  'Incline chest press':'Vvz1iys3IF8',
  'Leg press':'cDGOn-yfKJA',
@@ -1356,7 +1367,14 @@ function azmGymPlan(draft,firstWeek,introLevel){
  const useSelectedRoutines=!legacy&&!firstWeek&&routines.length>0;
  const recommendations=(useSelectedRoutines?names:names.slice(0,originalLimit)).map(name=>azmGymRowsByName.get(name)).filter(Boolean);
  const exceedsTime=Boolean(useSelectedRoutines&&budget&&recommendations.length>limit);
- const moves=[...recommendations,...draft.moves];
+ const occupied=new Set([...recommendations,...draft.moves].map(item=>item.row[1]));
+ const moves=[...recommendations.map(item=>{
+  const original=item.row[1];
+  const swap=azmGymRowsByName.get(draft.swaps?.[original]);
+  if(!swap||occupied.has(swap.row[1]))return {...item,original};
+  occupied.add(swap.row[1]);
+  return {...swap,original};
+ }),...draft.moves];
  const legs=moves.some(item=>item.group==='أرجل');
  const options=azmGymCatalog['لياقة'];
  const cardio=options[legs?3:0];
@@ -1364,6 +1382,45 @@ function azmGymPlan(draft,firstWeek,introLevel){
  const time=cardioMin===cardioMax?fmt(cardioMax):fmt(cardioMin)+'–'+fmt(cardioMax);
  const reps=easy?[8,12]:goal?.reps??[8,12];
  return {moves,cardio,time,legs,easy,goals,mobility,cardioFirst,rest,reps,sets:requestedSets,review,exceedsTime};
+}
+function azmGymSwapOptions(plan,move){
+ const original=azmGymRowsByName.get(move.original);
+ const [primary]=azmGymTargets(original.row,original.group);
+ const occupied=new Set(plan.moves.filter(item=>item!==move).flatMap(item=>[item.original,item.row[1]]));
+ const choices=(azmGymCatalog[original.group]||[]).filter(row=>{
+  if(row[1]===move.row[1]||occupied.has(row[1]))return false;
+  if(row[1]===move.original)return true;
+  if(!/^(جهاز|كيبل|سميث)/.test(row[2]))return false;
+  const [targets]=azmGymTargets(row,original.group);
+  return primary[0]&&targets.includes(primary[0]);
+ });
+ return choices;
+}
+function azmGymSwapExercise(select){
+ if(!select.value)return;
+ const form=select.form,draft=azmGymDraft(),profile=azmGymProfile();
+ const firstWeek=draft.firstWeek??(azmGymIntroProgress(profile,trainingDate||dateNow()).remaining>0);
+ const plan=azmGymPlan(draft,firstWeek,profile.mode==='new');
+ const move=plan.moves.find(item=>item.original===select.dataset.gymOriginal);
+ if(!move||!azmGymSwapOptions(plan,move).some(row=>row[1]===select.value))return;
+ const swaps=draft.swaps??={};
+ if(select.value===move.original)delete swaps[move.original];
+ else swaps[move.original]=select.value;
+ const saved=azmGymSaveDraft(draft);
+ azmGymRefreshPlan(form);
+ const toggle=[...form.querySelectorAll('[data-gym-swap-toggle]')].find(button=>button.dataset.gymSwapToggle===move.original);
+ toggle?.focus();
+ if(!saved)form.querySelector('[data-gym-save-status]').textContent=appLanguage==='en'?'Could not save the change on this browser.':'تعذّر حفظ التبديل على هالمتصفح.';
+}
+function azmGymSwapControl(plan,move){
+ if(!move.original)return '';
+ const en=appLanguage==='en',choices=azmGymSwapOptions(plan,move);
+ return `<details style="margin-block-start:8px"><summary class="button secondary" data-gym-swap-toggle="${safe(move.original)}">${en?'Swap exercise':'تبديل'}</summary>
+ ${choices.length?`<label class="field">${en?'Machine alternatives':'بدائل الأجهزة'}
+ <select data-gym-original="${safe(move.original)}" onchange="azmGymSwapExercise(this)">
+ <option value="">${en?'Choose an alternative':'اختَر البديل'}</option>
+ ${choices.map(row=>`<option value="${safe(row[1])}">${safe((row[1]===move.original?(en?'Original: ':'التمرين الأصلي: '):'')+(en?row[1]:row[0]+' · '+row[2]))}</option>`).join('')}
+ </select></label>`:`<p class="hint">${en?'No unused machine alternative for this muscle.':'ما فيه بديل جهاز لنفس العضلة خارج جدول الحصة.'}</p>`}</details>`;
 }
 function azmGymPreviewVideo(form){
  const f=form.elements, name=f.gymCustomName.value.trim(), device=f.gymCustomDevice.value.trim();
@@ -1642,7 +1699,12 @@ function azmGymPlanHtml(draft,firstWeek,introLevel){
 
  const timeNotice=p.exceedsTime?`<p class="hint">${appLanguage==='en'?'The selected muscle groups may take longer than the time you entered.':'العضلات اللي اخترتها ممكن تحتاج وقت أطول من المدة اللي حددتها.'}</p>`:'';
  const warmup=p.legs?'ابدأ بمشي خفيف أو دراجة، بعدها حرّك الكاحل والورك بمدى مريح.':p.moves.length?'ابدأ بمشي خفيف، بعدها حرّك المفاصل اللي تستخدمها اليوم بمدى مريح.':'ابدأ على جهاز الكارديو بوتيرة سهلة وزِدها تدريجيًا.';
- const rows=p.moves.map(({row,group,custom,id,photo})=>{
+ const rows=p.moves.map(move=>{
+  const {row,group,custom,id,photo}=move;
+  const videoId=azmGymVideoIds[row[1]];
+  const preview=move.original&&row[1]!==move.original&&videoId
+   ?`<a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer"><img width="118" height="89" loading="lazy" style="object-fit:cover" src="https://i.ytimg.com/vi/${videoId}/mqdefault.jpg" alt="${safe(appLanguage==='en'?row[1]:row[0])}"></a>`:'';
+
   const timed=/بلانك|توازن|حمل|مشي المزارع/.test(row[0]);
   const sets=row.prescription?.sets??p.sets;
   const reps=row.prescription?.reps??(timed?'١٥–٣٠ ثانية':fmt(p.reps[0])+'–'+fmt(p.reps[1]));
@@ -1658,8 +1720,8 @@ function azmGymPlanHtml(draft,firstWeek,introLevel){
   const repsLabel=timed?'المدة بالثواني':'التكرارات';
   const remove=custom?`<button type="button" class="button ghost" onclick="azmGymChangeDraft(this,'removeMove',${draft.moves.findIndex(item=>item.row===row)})" aria-label="احذف ${safe(row[0])} من الجدول">حذف</button>`:'';
   return `<tr data-gym-move="${safe(key)}" style="${checked.done?'background-color:#eef7e7':''}">
-   <td><label class="checkline"><input type="checkbox" data-gym-done aria-label="تم ${safe(row[0])}" ${checked.done?'checked':''} onchange="azmGymUpdateCheck(this)">تم</label><strong>${safe(row[0])}</strong><br><small>${safe(row[2])}</small>${remove}</td>
-   <td>${azmGymTargetHtml(row,group)}${azmWorkoutDevicePhoto(photo)}</td>
+   <td><label class="checkline"><input type="checkbox" data-gym-done aria-label="تم ${safe(row[0])}" ${checked.done?'checked':''} onchange="azmGymUpdateCheck(this)">تم</label><strong>${safe(appLanguage==='en'?row[1]:row[0])}</strong><br><small>${safe(row[2])}</small>${remove}${azmGymSwapControl(p,move)}</td>
+   <td>${preview}${azmGymTargetHtml(row,group)}${azmWorkoutDevicePhoto(photo)}</td>
    <td><div style="padding:8px 10px;margin-block-end:12px;border-radius:8px;background:#eef7e7;color:#27432e">
     <strong>المقترح</strong><br><span>${fmt(sets)} جولات · ${safe(typeof reps==='number'?fmt(reps):reps)}${timed?(typeof reps==='number'?' ثانية':''):' تكرار لكل جولة'}</span>
     ${canProgress?`<p class="hint">آخر وزن ${fmt(previous.weight)} كجم. إذا نفس الجهاز والأداء، جرّب أصغر زيادة متاحة.</p>`:''}</div>
