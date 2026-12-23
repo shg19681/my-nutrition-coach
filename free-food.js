@@ -181,6 +181,7 @@ const azmFreeRecipeGroups=[
   ['فسنجون','Fesenjan','فسنجان','دجاج:chicken|جوز:walnuts|دبس رمان:pomegranate molasses']
  ]],
  ['كويتي','Kuwaiti',[
+  ['مرق هامور','Kuwaiti grouper stew','مرقة هامور|مرق سمك هامور|مرق الهامور|hamour stew|grouper stew','هامور:grouper|بصل:onion|طماطم:tomato|معجون طماطم:tomato paste|ثوم:garlic|زيت:vegetable oil'],
   ['مجبوس دجاج','Chicken machboos','مجبوس دياي|مكبوس دجاج','رز:basmati rice|دجاج:chicken|بصل:onion|زيت:vegetable oil'],
   ['مجبوس لحم','Lamb machboos','مكبوس لحم','رز:basmati rice|لحم غنم:lamb|بصل:onion|زيت:vegetable oil'],
   ['مطبق زبيدي','Zubaidi fish with rice','مطبق سمك','زبيدي:pomfret fish|رز:basmati rice|بصل:onion|زيت:vegetable oil'],
