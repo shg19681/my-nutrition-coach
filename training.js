@@ -1145,6 +1145,7 @@ function azmGymTargetHtml(row,group){
 }
 const azmGymDayDrafts=new Map();
 const azmGymIntroSessions=7;
+const azmGymCoreMachines=['Machine abdominal crunch','Captain chair knee raise','Cable wood chop'];
 const azmGymFullBody=['Leg press','Chest press','Seated cable row','Seated leg curl','Dead bug'];
 const azmGymLegacyRoutineRows={
  'الصدر':['Chest press','Incline chest press','Pec deck fly'],
@@ -1233,7 +1234,7 @@ async function azmGymFinish(button){
  const profile=azmGymProfile(),old=sessionFor(date);
  const firstWeek=draft.firstWeek??azmGymIntroProgress(profile,date).remaining>0;
  const goalSettings=azmGymGoalSettings(draft);
- const routineVersion=draft.routineVersion??(old.completed&&old.gymPlan?1:2);
+ const routineVersion=draft.routineVersion??(old.completed&&old.gymPlan?1:3);
  const gymPlan=JSON.parse(JSON.stringify({...draft,routineVersion,firstWeek,duration:Number(duration.value),goals:goalSettings.selected,primaryGoal:goalSettings.primary??'',plannedMinutes:goalSettings.time}));
  button.disabled=true;
  const errors=form.querySelector('[data-gym-finish-status]');
@@ -1340,15 +1341,16 @@ function azmGymGoalPicker(draft){
 function azmGymPlan(draft,firstWeek,introLevel){
  const day=trainingDate||dateNow();
  const session=sessionFor(day);
- const legacy=(draft.routineVersion??(session.completed&&session.gymPlan?1:2))===1;
+ const version=draft.routineVersion??(session.completed&&session.gymPlan?1:3);
+ const legacy=version===1;
  const routineRows=legacy?azmGymLegacyRoutineRows:azmGymRoutineRows;
- const routines=draft.types.map(type=>routineRows[type]).filter(Boolean);
+ const routines=draft.types.map(type=>version>=3&&type==='البطن والجذع'?azmGymCoreMachines:routineRows[type]).filter(Boolean);
  const ordered=Array.from({length:Math.max(0,...routines.map(rows=>rows.length))},(_,i)=>routines.map(rows=>rows[i]).filter(Boolean)).flat();
  const goals=azmGymGoalSettings(draft),goal=azmGymGoals[goals.primary];
  const easy=firstWeek||introLevel;
  const cardioFirst=goals.primary==='endurance'&&!easy;
  const mobility=goals.selected.includes('mobility');
- const baseNames=firstWeek?azmGymFullBody:ordered;
+ const baseNames=firstWeek?azmGymFullBody.map(name=>version>=3&&name==='Dead bug'?azmGymCoreMachines[0]:name):ordered;
  const names=[...new Set(!firstWeek&&(legacy||!routines.length)&&mobility&&goals.primary==='mobility'?['Bird dog','Single leg balance',...baseNames]:baseNames)];
  const budget=Number(goals.time);
  let [cardioMin,cardioMax]=easy?[8,12]:goal?.cardio??[12,20];
