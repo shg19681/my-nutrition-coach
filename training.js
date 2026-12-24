@@ -1234,7 +1234,7 @@ async function azmGymFinish(button){
  const profile=azmGymProfile(),old=sessionFor(date);
  const firstWeek=draft.firstWeek??azmGymIntroProgress(profile,date).remaining>0;
  const goalSettings=azmGymGoalSettings(draft);
- const routineVersion=draft.routineVersion??(old.completed&&old.gymPlan?1:3);
+ const routineVersion=draft.routineVersion??(old.completed&&old.gymPlan?1:4);
  const gymPlan=JSON.parse(JSON.stringify({...draft,routineVersion,firstWeek,duration:Number(duration.value),goals:goalSettings.selected,primaryGoal:goalSettings.primary??'',plannedMinutes:goalSettings.time}));
  button.disabled=true;
  const errors=form.querySelector('[data-gym-finish-status]');
@@ -1341,10 +1341,14 @@ function azmGymGoalPicker(draft){
 function azmGymPlan(draft,firstWeek,introLevel){
  const day=trainingDate||dateNow();
  const session=sessionFor(day);
- const version=draft.routineVersion??(session.completed&&session.gymPlan?1:3);
+ const version=draft.routineVersion??(session.completed&&session.gymPlan?1:4);
  const legacy=version===1;
  const routineRows=legacy?azmGymLegacyRoutineRows:azmGymRoutineRows;
- const routines=draft.types.map(type=>version>=3&&type==='البطن والجذع'?azmGymCoreMachines:routineRows[type]).filter(Boolean);
+ const routines=draft.types.map(type=>{
+  if(version>=3&&type==='البطن والجذع')return azmGymCoreMachines;
+  if(version>=4&&type==='الأرجل والأرداف')return [...routineRows[type],'Hip abduction','Hip adduction'];
+  return routineRows[type];
+ }).filter(Boolean);
  const ordered=Array.from({length:Math.max(0,...routines.map(rows=>rows.length))},(_,i)=>routines.map(rows=>rows[i]).filter(Boolean)).flat();
  const goals=azmGymGoalSettings(draft),goal=azmGymGoals[goals.primary];
  const easy=firstWeek||introLevel;
